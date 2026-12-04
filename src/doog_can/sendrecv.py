@@ -1,30 +1,26 @@
 import can
 import queue
-import time
 import threading
 
 from .constants import (
     FEEDBACK_FRAME_ID_BASE,
-    FEEDBACK_OPENTOANGLE_ID_BASE,
     FEEDBACK_FAULT_ID_BASE,
+    FEEDBACK_PARAM_ID_BASE,
+    NODE_ID_MIN,
+    NODE_ID_MAX,
 )
-
-from .protocol import(
-    IDError,
-)
-
-NODE_ID_200_MIN = FEEDBACK_FRAME_ID_BASE + 1
-NODE_ID_200_MAX = FEEDBACK_FRAME_ID_BASE + 12
-
-NODE_ID_300_MIN = FEEDBACK_OPENTOANGLE_ID_BASE + 1
-NODE_ID_300_MAX = FEEDBACK_OPENTOANGLE_ID_BASE + 12
-
-NODE_ID_400_MIN = FEEDBACK_FAULT_ID_BASE + 1
-NODE_ID_400_MAX = FEEDBACK_FAULT_ID_BASE + 12
 
 MAXSIZE = 100
 
+# Inclusive arbitration ID ranges of the three feedback frame families.
+STATUS_FRAME_ID_MIN = FEEDBACK_FRAME_ID_BASE + NODE_ID_MIN
+STATUS_FRAME_ID_MAX = FEEDBACK_FRAME_ID_BASE + NODE_ID_MAX
 
+FAULT_FRAME_ID_MIN = FEEDBACK_FAULT_ID_BASE + NODE_ID_MIN
+FAULT_FRAME_ID_MAX = FEEDBACK_FAULT_ID_BASE + NODE_ID_MAX
+
+PARAM_FRAME_ID_MIN = FEEDBACK_PARAM_ID_BASE + NODE_ID_MIN
+PARAM_FRAME_ID_MAX = FEEDBACK_PARAM_ID_BASE + NODE_ID_MAX
 
 
 class Transmit_Threading(threading.Thread):
@@ -65,8 +61,9 @@ class Transmit_Threading(threading.Thread):
 class Receive_Threading(threading.Thread):
     """Receive frames from a CAN bus and distribute them to per-node queues.
 
-    Incoming frames are classified by their ID prefix and pushed into either
-    the normal ``msg_dict`` or the ``fault_msg_dict`` queue for that node.
+    Incoming frames are classified by their ID family (status ``0x2xx``, fault
+    ``0x3xx``, parameter response ``0x4xx``) and pushed into the matching
+    per-node queue.
     """
     def __init__(self, bus:can.BusABC):
         """Initialize the receive thread and per-node message queues."""
@@ -75,31 +72,35 @@ class Receive_Threading(threading.Thread):
         self.running_event = threading.Event()
         self.msg_dict: dict[int, queue.Queue[can.Message]] = {
             node_id: queue.Queue(maxsize=MAXSIZE)
-            for node_id in range(1,13)
+            for node_id in range(NODE_ID_MIN, NODE_ID_MAX + 1)
         }
         self.fault_msg_dict: dict[int, queue.Queue[can.Message]] = {
             node_id: queue.Queue(maxsize=MAXSIZE)
-            for node_id in range(1,13)
+            for node_id in range(NODE_ID_MIN, NODE_ID_MAX + 1)
+        }
+        self.param_resp_dict: dict[int, queue.Queue[can.Message]] = {
+            node_id: queue.Queue(maxsize=MAXSIZE)
+            for node_id in range(NODE_ID_MIN, NODE_ID_MAX + 1)
         }
 
 
     def _filter(self, msg: can.Message) -> None:
-        """Classify a frame by its ID prefix and route it to the matching queue."""
+        """Classify a frame by its ID family and route it to the matching queue."""
         frame_id = msg.arbitration_id
-        if NODE_ID_200_MIN <= frame_id <= NODE_ID_200_MAX:
+        if STATUS_FRAME_ID_MIN <= frame_id <= STATUS_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_FRAME_ID_BASE
-        elif NODE_ID_300_MIN <= frame_id <= NODE_ID_300_MAX:
-            node_id = frame_id - FEEDBACK_OPENTOANGLE_ID_BASE
-        elif NODE_ID_400_MIN <= frame_id <= NODE_ID_400_MAX:
+            target = self.msg_dict
+        elif FAULT_FRAME_ID_MIN <= frame_id <= FAULT_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_FAULT_ID_BASE
-            if node_id in self.fault_msg_dict:
-                self.fault_msg_dict[node_id].put(msg)
-            return
+            target = self.fault_msg_dict
+        elif PARAM_FRAME_ID_MIN <= frame_id <= PARAM_FRAME_ID_MAX:
+            node_id = frame_id - FEEDBACK_PARAM_ID_BASE
+            target = self.param_resp_dict
         else:
             return
-        if node_id in self.msg_dict:
-            self.msg_dict[node_id].put(msg)
-        
+
+        target[node_id].put(msg)
+
     def run(self) -> None:
         """Receive loop: read frames and route them into the queues."""
         while self.running_event.is_set():
@@ -119,4 +120,3 @@ class Receive_Threading(threading.Thread):
         """Stop the receive loop and wait for the thread to finish."""
         self.running_event.clear()
         self.join()
-        

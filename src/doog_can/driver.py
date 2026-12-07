@@ -1,10 +1,14 @@
 """Provide an interface to control the motor over the CAN bus"""
 import queue
 import time
+
 import can
 
+from .constants import (
+    CmdList,
+    ParamOpcode,
+)
 from .protocol import (
-    IDError as IDError,  # re-exported for backwards compatibility
     FaultReport,
     ParameterResponse,
     StatusReport,
@@ -19,10 +23,8 @@ from .protocol import (
     feedback_frame_id,
     feedback_param_id,
 )
-
-from .constants import (
-    CmdList,
-    ParamOpcode,
+from .protocol import (
+    IDError as IDError,  # re-exported for backwards compatibility
 )
 
 

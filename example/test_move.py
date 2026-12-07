@@ -1,10 +1,12 @@
-import doog_can as dc
 import time
+
+import doog_can as dc
 
 
 class MortorError(Exception):
     pass
 
+CONST_TIMEOUT = 2
 
 def init_and_start():
     bus1 = dc.can_init("can0")
@@ -34,9 +36,6 @@ try:
 
     motor1 = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, 1, recv_threading.param_resp_dict)
 
-    # align, then switch to open-loop
-    motor1.send_switch_mode_cmd(dc.SwitchMode.ALIGN)
-
     motor1.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
 
     motor1.send_ask_status_cmd()
@@ -44,17 +43,17 @@ try:
 
     # open-loop speed drive
     motor1.send_target_state_cmd(0.6)
-    time.sleep(1)
+    time.sleep(CONST_TIMEOUT)
 
     motor1.send_target_state_cmd(-0.6)
-    time.sleep(1)
+    time.sleep(CONST_TIMEOUT)
 
     # open-loop voltage drive
     motor1.send_target_state_cmd(0.6)
-    time.sleep(1)
+    time.sleep(CONST_TIMEOUT)
 
     motor1.send_target_state_cmd(-0.6)
-    time.sleep(1)
+    time.sleep(CONST_TIMEOUT)
 
     motor1.send_ask_status_cmd()
     print_motor(motor1, motor1.recv_status(timeout=1.0))

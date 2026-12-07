@@ -1,13 +1,14 @@
-import can
 import queue
 import threading
 
+import can
+
 from .constants import (
-    FEEDBACK_FRAME_ID_BASE,
     FEEDBACK_FAULT_ID_BASE,
+    FEEDBACK_FRAME_ID_BASE,
     FEEDBACK_PARAM_ID_BASE,
-    NODE_ID_MIN,
     NODE_ID_MAX,
+    NODE_ID_MIN,
 )
 
 MAXSIZE = 100
@@ -39,7 +40,7 @@ class Transmit_Threading(threading.Thread):
     def transmit_slot(self, msg:can.Message) -> None:
         """Queue a message for transmission."""
         self.messages.put(msg)
-        
+
     def run(self) -> None:
         """Send queued messages until a stop sentinel is received."""
         while True:
@@ -71,7 +72,7 @@ class Receive_Threading(threading.Thread):
         self._bus = bus
         self.running_event = threading.Event()
         self.msg_dict: dict[int, queue.Queue[can.Message]] = {
-            node_id: queue.Queue(maxsize=MAXSIZE)
+            node_id: queue.Queue(maxsize=1)
             for node_id in range(NODE_ID_MIN, NODE_ID_MAX + 1)
         }
         self.fault_msg_dict: dict[int, queue.Queue[can.Message]] = {
@@ -89,7 +90,13 @@ class Receive_Threading(threading.Thread):
         frame_id = msg.arbitration_id
         if STATUS_FRAME_ID_MIN <= frame_id <= STATUS_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_FRAME_ID_BASE
-            target = self.msg_dict
+            target = self.msg_dict[node_id]
+            try:
+                target.get_nowait()
+            except queue.Empty:
+                pass
+            target.put_nowait(msg)
+            return
         elif FAULT_FRAME_ID_MIN <= frame_id <= FAULT_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_FAULT_ID_BASE
             target = self.fault_msg_dict

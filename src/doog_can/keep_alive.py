@@ -12,14 +12,13 @@ from .constants import (
     NODE_ID_MIN,
 )
 from .protocol import (
-    build_frame,
     CmdList,
+    build_frame,
 )
-
 from .sendrecv import Transmit_Threading
 
 
-class KeepAlive():
+class KeepAlive:
     """Send keep-alive heartbeats to a contiguous range of motor nodes.
 
     Every node owns an independent deadline that is refreshed after each send,
@@ -40,12 +39,18 @@ class KeepAlive():
         Sending errors are ignored on purpose: a heartbeat is best effort and
         the next interval simply retries it.
     """
-    def __init__(self, start_number: int, stop_number: int, send_threading: Transmit_Threading, all_period:float = ALIVE_TIMEOUT_MS / 1000) -> None:
+    def __init__(self,
+        start_number: int,
+        stop_number: int,
+        send_threading: Transmit_Threading,
+        all_period:float = ALIVE_TIMEOUT_MS / 1000) -> None:
         """Initialize the keep-alive range, interval, and transmit channel."""
+        # 检查 start_number stop_number 是否有效
         if stop_number - start_number < 0:
             raise ValueError("number not alive")
         if not (NODE_ID_MIN <= start_number <= stop_number <= NODE_ID_MAX):
             raise ValueError("number not alive")
+
         self._start_number: int = start_number
         self._stop_number: int = stop_number
         self._interval: float = float(all_period)
@@ -67,7 +72,10 @@ class KeepAlive():
         try:
             # Offset the start by node id so that higher ids become due earlier
             # and the nodes never fire in the same tick.
+            # 记录当前时间锚点
             base: float = time.perf_counter()
+            # 初始化所有node_id的 last_sent表
+            # last_sent: [int, float], id + time
             last_sent: dict[int, float] = {
                 node_id: base - node_id * stagger
                 for node_id in range(self._start_number, self._stop_number + 1)
@@ -75,21 +83,25 @@ class KeepAlive():
 
             while self._running:
                 time.sleep(tick)
+                # 计算当前时间锚点
                 now: float = time.perf_counter()
                 for node_id in range(self._start_number, self._stop_number + 1):
                     if not self._running:
                         break
                     if now - last_sent[node_id] < interval:
+                    # 如果当前时间-之前记录时间 < 间隔
+                    # 跳出
                         continue
                     try:
-                        frame_id, data = build_frame(node_id, CmdList.KEEPALIVE, 0)
+                        frame_id, data = build_frame(node_id, CmdList.ASKSTATUS, 0)
                         self.send_threading.transmit_slot(
                             can.Message(arbitration_id=frame_id, is_extended_id=False, data=data)
                         )
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110
                         pass
+                    # 刷新 last_sent
                     last_sent[node_id] = time.perf_counter()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     def _go(self) -> None:

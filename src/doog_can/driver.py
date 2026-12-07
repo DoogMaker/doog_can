@@ -79,10 +79,28 @@ class Motor:
         """
         return self._get(self.recv_dir.get(self.node_id), timeout)
 
+    def get_rad(self, timeout: float | None = 0.0) -> float | None:
+        """Get now rad for motor
+
+        Args:
+            time: Second to wait for a frame. ''0'' returns immediately and
+                ''None''blocks until a frame arrives
+
+        Returns:
+            the received frame, or ''None'' if none arrived in time.
+        """
+        can_frame: can.Message | None = self._get(self.recv_dir.get(self.node_id), timeout)
+        if can_frame is not None:
+            msg: bytes = bytes(can_frame)
+            return self.decode_ask_status(msg).now_rad
+        else:
+            print("Err in get_rad")
+            return None
+
     @staticmethod
     def _get(
-        msg_queue: queue.Queue[can.Message] | None, timeout: float | None
-    ) -> can.Message | None:
+        msg_queue: queue.Queue[can.Message] | None,
+        timeout: float | None) -> can.Message | None:
         """Pop the next message from a queue, honoring the timeout semantics."""
         if msg_queue is None:
             return None

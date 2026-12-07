@@ -52,7 +52,7 @@ SCALE_VOLTAGE: int      = 100
 SCALE_TORQUE: int       = 100
 SCALE_POSITION: int     = 10_000
 SCALE_CURRENT: int      = 100
-SCALE_BUS_VOLTAGE: int  = 10
+SCALE_NOW_RAD: int  = 1000
 
 
 class CmdList(IntEnum):

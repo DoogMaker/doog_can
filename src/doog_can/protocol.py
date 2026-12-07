@@ -23,7 +23,7 @@ from .constants import (
     SCALE_TORQUE,
     SCALE_POSITION,
     SCALE_CURRENT,
-    SCALE_BUS_VOLTAGE,
+    SCALE_NOW_RAD,
     MotorFaultCode_mask,
     MotorFaultCode_ff,
     MotorFaultCode_ss,
@@ -88,13 +88,13 @@ class StatusReport:
         speed: Measured speed in rad/s.
         current: Measured phase current in A.
         mode: Active feedback (control) mode.
-        bus_voltage: Measured bus voltage in V.
+        now_rad: Motor now rad.
     """
     status: SystemStatus
     speed: float
     current: float
     mode: FeedbackMode
-    bus_voltage: float
+    now_rad: float
 
 
 @dataclass(frozen=True)
@@ -404,7 +404,7 @@ def decode_frame(msgdata: bytes) -> StatusReport:
         speed=int.from_bytes(msgdata[1:3], "little", signed=True) / SCALE_SPEED,
         current=int.from_bytes(msgdata[3:5], "little", signed=True) / SCALE_CURRENT,
         mode=FeedbackMode(msgdata[5]),
-        bus_voltage=int.from_bytes(msgdata[6:8], "little", signed=True) / SCALE_BUS_VOLTAGE,
+        now_rad=int.from_bytes(msgdata[6:8], "little", signed=True) / SCALE_NOW_RAD,
     )
 
 

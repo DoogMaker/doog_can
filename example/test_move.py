@@ -7,7 +7,7 @@ class MortorError(Exception):
 
 
 def init_and_start():
-    bus1 = dc.can_init("can1")
+    bus1 = dc.can_init("can0")
     send_threading = dc.Transmit_Threading(bus1)
     recv_threading = dc.Receive_Threading(bus1)
     ka1 = dc.KeepAlive(1, 2, send_threading)

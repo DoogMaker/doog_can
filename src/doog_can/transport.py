@@ -1,13 +1,10 @@
 """Provide helpers to create and tear down CAN bus transports."""
 import can
-from .constants import (
-    CAN_BITRATE_BPS,
-    COMM_TIMEOUT_MS,
-)
+
 
 def can_init(mycan) -> can.BusABC:
     """Open the real CAN bus interface (socketcan channel can0).
-    
+
     Args:
         mycan: "can0" / "can1" or more
 

@@ -20,7 +20,7 @@ def init_and_start():
 def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.ParameterResponse | None) -> None:
 
     if isinstance(code, dc.StatusReport):
-        print(f"ID: {motor.node_id} bus: {code.bus_voltage} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
+        print(f"ID: {motor.node_id} bus: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
     elif isinstance(code, dc.FaultReport):
         print(f"ID: {motor.node_id}\ncode: {code.fault_code.name if hasattr(code.fault_code, 'name') else code.fault_code}\nin_back_off: {code.in_backoff}\nvalid: {code.valid_status}\nmask: {code.mask.name}\nSTATUS1: {code.STATUS1.name}\nSTATUS2: {code.STATUS2.name}")
     elif isinstance(code, dc.ParameterResponse):

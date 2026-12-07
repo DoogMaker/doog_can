@@ -4,8 +4,7 @@ This module is the single source of truth for the wire protocol and mirrors the
 Rust implementation in ``reference_examples/flow_driver``
 (``src/protocol/constants.rs``). Keep the numeric values in sync with it.
 """
-from enum import IntEnum
-from enum import IntFlag
+from enum import IntEnum, IntFlag
 
 # ---------------------------------------------------------------------------
 # Frame arbitration IDs

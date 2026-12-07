@@ -6,38 +6,38 @@ layouts mirror the Rust reference implementation in
 ``reference_examples/flow_driver`` (``src/protocol/encode.rs`` and
 ``src/protocol/decode.rs``).
 """
-from dataclasses import dataclass
 import math
 import struct
+from dataclasses import dataclass
 
 from .constants import (
-    CMD_FRAME_ID_BASE,
-    FEEDBACK_FRAME_ID_BASE,
-    FEEDBACK_FAULT_ID_BASE,
-    FEEDBACK_PARAM_ID_BASE,
-    NODE_ID_MIN,
-    NODE_ID_MAX,
     CAN_DATA_LEN,
-    SCALE_SPEED,
-    SCALE_VOLTAGE,
-    SCALE_TORQUE,
-    SCALE_POSITION,
+    CMD_FRAME_ID_BASE,
+    FEEDBACK_FAULT_ID_BASE,
+    FEEDBACK_FRAME_ID_BASE,
+    FEEDBACK_PARAM_ID_BASE,
+    NODE_ID_MAX,
+    NODE_ID_MIN,
     SCALE_CURRENT,
     SCALE_NOW_RAD,
-    MotorFaultCode_mask,
+    SCALE_POSITION,
+    SCALE_SPEED,
+    SCALE_TORQUE,
+    SCALE_VOLTAGE,
+    CmdList,
+    Direction,
+    FaultGroupBitmap,
+    FeedbackMode,
     MotorFaultCode_ff,
+    MotorFaultCode_mask,
     MotorFaultCode_ss,
     MotorFaultCode_z,
-    SystemStatus,
-    FeedbackMode,
-    SwitchMode,
-    Direction,
-    CmdList,
-    ParamOpcode,
-    ParamRespOpcode,
     ParamErrorCode,
     ParamId,
-    FaultGroupBitmap,
+    ParamOpcode,
+    ParamRespOpcode,
+    SwitchMode,
+    SystemStatus,
 )
 
 # Inclusive arbitration ID ranges of the three feedback frame families.
@@ -51,7 +51,6 @@ PARAM_FRAME_ID_MAX: int = FEEDBACK_PARAM_ID_BASE + NODE_ID_MAX
 
 class IDError(Exception):
     """Raised when a received CAN frame has an unexpected ID."""
-    pass
 
 
 @dataclass(frozen=True)

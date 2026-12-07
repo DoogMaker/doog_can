@@ -37,23 +37,24 @@ try:
     # align, then switch to open-loop
     motor1.send_switch_mode_cmd(dc.SwitchMode.ALIGN)
 
-    motor1.send_switch_mode_cmd(dc.SwitchMode.OPENLOOP)
+    motor1.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
 
     motor1.send_ask_status_cmd()
     print_motor(motor1, motor1.recv_status(timeout=1.0))
 
     # open-loop speed drive
-    motor1.send_speed_cmd(6.0)
+    motor1.send_target_state_cmd(0.6)
     time.sleep(1)
 
-    motor1.send_speed_cmd(-6.0)
+    motor1.send_target_state_cmd(-0.6)
     time.sleep(1)
 
     # open-loop voltage drive
-    motor1.send_openloop_voltage_cmd(1.0)
+    motor1.send_target_state_cmd(0.6)
     time.sleep(1)
 
-    motor1.send_openloop_voltage_cmd(0.0)
+    motor1.send_target_state_cmd(-0.6)
+    time.sleep(1)
 
     motor1.send_ask_status_cmd()
     print_motor(motor1, motor1.recv_status(timeout=1.0))

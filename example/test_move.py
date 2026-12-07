@@ -44,16 +44,20 @@ try:
     # open-loop speed drive
     motor1.send_target_state_cmd(0.6)
     time.sleep(CONST_TIMEOUT)
+    print(f"rad: {motor1.get_rad()}")
 
     motor1.send_target_state_cmd(-0.6)
     time.sleep(CONST_TIMEOUT)
+    print(f"rad: {motor1.get_rad()}")
 
     # open-loop voltage drive
     motor1.send_target_state_cmd(0.6)
     time.sleep(CONST_TIMEOUT)
+    print(f"rad: {motor1.get_rad()}")
 
     motor1.send_target_state_cmd(-0.6)
     time.sleep(CONST_TIMEOUT)
+    print(f"rad: {motor1.get_rad()}")
 
     motor1.send_ask_status_cmd()
     print_motor(motor1, motor1.recv_status(timeout=1.0))

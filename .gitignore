@@ -3,3 +3,5 @@
 __pycache__/
 *.py[cod]
 /reference_examples
+dist/
+buid/

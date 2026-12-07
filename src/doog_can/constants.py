@@ -33,6 +33,18 @@ CAN_BITRATE_BPS: int = 1_000_000
 COMM_TIMEOUT_MS: float = 20.0
 
 # ---------------------------------------------------------------------------
+# Keep-alive timing, mirroring ALIVE_TIMEOUT / SEND_TIMEOUT / INIT_ITER in the
+# Rust reference implementation (``src/can/constants.rs``).
+# ---------------------------------------------------------------------------
+# Heartbeat interval of every single node, independent of how many nodes are
+# kept alive.
+ALIVE_TIMEOUT_MS: int = 15
+# Tick of the keep-alive scheduling loop.
+KEEPALIVE_TICK_MS: int = 2
+# Initial start offset per node id, so nodes do not all fire in the same tick.
+KEEPALIVE_INIT_STAGGER_MS: int = 1
+
+# ---------------------------------------------------------------------------
 # Scale factors used to convert between physical values and raw integers.
 # ---------------------------------------------------------------------------
 SCALE_SPEED: int        = 10

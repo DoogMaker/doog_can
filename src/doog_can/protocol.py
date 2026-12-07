@@ -318,8 +318,7 @@ def build_frame(node_id: int, cmd: int, value: float = 0) -> tuple[int, bytes]:
                 "GENERAL_PARAMETERS needs opcode/param_id/value, use build_parameter_frame()"
             )
         case _:
-            raise ValueError(f"This command not alive: {cmd:#x}" if isinstance(cmd, int)
-                             else f"This command not alive: {cmd}")
+            raise ValueError(f"This command not alive: {cmd:#x}")
 
     if len(payload) > CAN_DATA_LEN - 1:
         raise ValueError(f"payload max {CAN_DATA_LEN - 1} bytes, but {len(payload)} bytes")

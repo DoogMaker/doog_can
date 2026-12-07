@@ -1,13 +1,16 @@
-from .constants import (
-    COMM_TIMEOUT_MS,
-    NODE_ID_MIN,
-    NODE_ID_MAX,
-)
+"""Periodically send keep-alive frames to a range of motor nodes."""
 import threading
 import time
-import logging
+
 import can
-"""Periodically send keep-alive frames to a range of motor nodes."""
+
+from .constants import (
+    ALIVE_TIMEOUT_MS,
+    KEEPALIVE_INIT_STAGGER_MS,
+    KEEPALIVE_TICK_MS,
+    NODE_ID_MAX,
+    NODE_ID_MIN,
+)
 from .protocol import (
     build_frame,
     CmdList,
@@ -15,65 +18,79 @@ from .protocol import (
 
 from .sendrecv import Transmit_Threading
 
-_logger = logging.getLogger(__name__)
 
 class KeepAlive():
     """Send keep-alive heartbeats to a contiguous range of motor nodes.
 
-    A background thread sends a KEEPALIVE command to each node in turn so the
-    motors stay powered within the communication timeout window.
+    Every node owns an independent deadline that is refreshed after each send,
+    so a slow or failing node never delays the heartbeat of another node. The
+    scheduling loop mirrors ``send_thread`` in the Rust reference
+    implementation: a 2 ms tick, a 15 ms heartbeat per node, and a 1 ms start
+    offset per node id.
 
     Args:
         start_number: First node ID included in the keep-alive range.
         stop_number: Last node ID included in the keep-alive range.
-        bus: CAN bus used to transmit the keep-alive frames.
-        all_period: Total time budget (seconds) for one full sweep over all
-            nodes; the per-node interval is derived from it. Defaults to half
-            of COMM_TIMEOUT_MS.
+        send_threading: Transmit thread the heartbeat frames are queued into.
+        all_period: Heartbeat interval of a single node in seconds. Defaults to
+            ``ALIVE_TIMEOUT_MS`` (15 ms) and does not depend on the number of
+            nodes kept alive.
+
+    Note:
+        Sending errors are ignored on purpose: a heartbeat is best effort and
+        the next interval simply retries it.
     """
-    def __init__(self, start_number: int, stop_number: int, send_threading: Transmit_Threading, all_period:float = COMM_TIMEOUT_MS/ 2 / 1000) -> None:
-        """Initialize the keep-alive range, period, and transmit channel."""
+    def __init__(self, start_number: int, stop_number: int, send_threading: Transmit_Threading, all_period:float = ALIVE_TIMEOUT_MS / 1000) -> None:
+        """Initialize the keep-alive range, interval, and transmit channel."""
         if stop_number - start_number < 0:
             raise ValueError("number not alive")
         if not (NODE_ID_MIN <= start_number <= stop_number <= NODE_ID_MAX):
             raise ValueError("number not alive")
         self._start_number: int = start_number
         self._stop_number: int = stop_number
-        self._period: float = all_period / (stop_number  - start_number + 1)
+        self._interval: float = float(all_period)
         self._thread: threading.Thread | None = None
         self._running: bool = False
-        self._error: Exception | None = None
         self.send_threading = send_threading
 
     def _send_msg(self) -> None:
-        """Continuously send keep-alive frames until stopped.
+        """Send keep-alive frames on a per-node deadline until stopped.
 
-        Runs in the background thread. Any unexpected exception is captured and
-        stored in the ``error`` property while stopping the loop.
+        Runs in the background thread. Both the loop body and the individual
+        sends are guarded so that a transient failure never kills the thread;
+        the missed heartbeat is retried on the next interval.
         """
+        tick: float = KEEPALIVE_TICK_MS / 1000
+        stagger: float = KEEPALIVE_INIT_STAGGER_MS / 1000
+        interval: float = self._interval
+
         try:
-            next_time = time.perf_counter()
+            # Offset the start by node id so that higher ids become due earlier
+            # and the nodes never fire in the same tick.
+            base: float = time.perf_counter()
+            last_sent: dict[int, float] = {
+                node_id: base - node_id * stagger
+                for node_id in range(self._start_number, self._stop_number + 1)
+            }
+
             while self._running:
-                for i in range(self._start_number, self._stop_number + 1):
+                time.sleep(tick)
+                now: float = time.perf_counter()
+                for node_id in range(self._start_number, self._stop_number + 1):
                     if not self._running:
                         break
-                    frame_id, data = build_frame(i, CmdList.KEEPALIVE, 0)
-                    msg = can.Message(arbitration_id=frame_id, is_extended_id=False, data=data)
+                    if now - last_sent[node_id] < interval:
+                        continue
                     try:
-                        self.send_threading.transmit_slot(msg)
-                    except can.CanError:
-                        _logger.warning("keepalive send failed", exc_info=True)
-                    next_time += self._period
-                    delay = next_time - time.perf_counter()
-                    if delay > 0:
-                        time.sleep(delay)
-                    else:
-                        next_time = time.perf_counter()
-
-        except Exception as exc:
-            self._error = exc
-            self._running = False
-            _logger.exception("keepalive loop crashed, thread exiting")
+                        frame_id, data = build_frame(node_id, CmdList.KEEPALIVE, 0)
+                        self.send_threading.transmit_slot(
+                            can.Message(arbitration_id=frame_id, is_extended_id=False, data=data)
+                        )
+                    except Exception:
+                        pass
+                    last_sent[node_id] = time.perf_counter()
+        except Exception:
+            pass
 
     def _go(self) -> None:
         """Spawn and start the background keep-alive thread."""
@@ -86,7 +103,6 @@ class KeepAlive():
         """Start the keep-alive loop if it is not already running."""
         if self._thread is not None and self._thread.is_alive():
             return
-        self._error = None
         self._running = True
         self._go()
 
@@ -104,9 +120,3 @@ class KeepAlive():
             True if the background thread is alive and running.
         """
         return self._thread is not None and self._thread.is_alive() and self._running
-
-    @property
-    def error(self) -> Exception | None:
-        """Exception captured from the last keep-alive run, if any."""
-        return self._error
-

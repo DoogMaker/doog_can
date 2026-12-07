@@ -1,7 +1,6 @@
 """Provide an interface to control the motor over the CAN bus"""
 import queue
 import time
-
 import can
 
 from .protocol import (

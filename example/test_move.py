@@ -6,7 +6,7 @@ import doog_can as dc
 class MortorError(Exception):
     pass
 
-CONST_TIMEOUT = 2
+CONST_TIMEOUT = 0.5
 
 def init_and_start():
     bus1 = dc.can_init("can0")
@@ -22,7 +22,7 @@ def init_and_start():
 def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.ParameterResponse | None) -> None:
 
     if isinstance(code, dc.StatusReport):
-        print(f"ID: {motor.node_id} bus: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
+        print(f"ID: {motor.node_id} rad: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
     elif isinstance(code, dc.FaultReport):
         print(f"ID: {motor.node_id}\ncode: {code.fault_code.name if hasattr(code.fault_code, 'name') else code.fault_code}\nin_back_off: {code.in_backoff}\nvalid: {code.valid_status}\nmask: {code.mask.name}\nSTATUS1: {code.STATUS1.name}\nSTATUS2: {code.STATUS2.name}")
     elif isinstance(code, dc.ParameterResponse):
@@ -30,37 +30,40 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
     else:
         print("msg not received.........")
 
+    
+
+bus1, ka1, send_threading, recv_threading = init_and_start()
+motors: list[dc.Motor] = []
+for i in range(1, 7):
+    motors.append(dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, i, recv_threading.param_resp_dict))
 
 try:
-    bus1, ka1, send_threading, recv_threading = init_and_start()
 
-    motor1 = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, 1, recv_threading.param_resp_dict)
+    for i in range(1, 7):
+        motors[i].send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
+        time.sleep(CONST_TIMEOUT)
+        motors[i].send_ask_status_cmd()
+        print_motor(motors[i], motors[i].recv_status(timeout=1.0))
 
-    motor1.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
+        # motors[i].send_target_state_cmd(0.6)
+        # time.sleep(CONST_TIMEOUT)
+        # print(f"rad: {motors[i].get_rad()}")
 
-    motor1.send_ask_status_cmd()
-    print_motor(motor1, motor1.recv_status(timeout=1.0))
+        # motors[i].send_target_state_cmd(-0.6)
+        # time.sleep(CONST_TIMEOUT)
+        # print(f"rad: {motors[i].get_rad()}")
+        # motors[i].send_target_state_cmd(0.6)
+        # time.sleep(CONST_TIMEOUT)
+        # print(f"rad: {motors[i].get_rad()}")
 
-    # open-loop speed drive
-    motor1.send_target_state_cmd(0.6)
-    time.sleep(CONST_TIMEOUT)
-    print(f"rad: {motor1.get_rad()}")
+        # motors[i].send_target_state_cmd(-0.6)
+        # time.sleep(CONST_TIMEOUT)
 
-    motor1.send_target_state_cmd(-0.6)
-    time.sleep(CONST_TIMEOUT)
-    print(f"rad: {motor1.get_rad()}")
+    time.sleep(2)
 
-    # open-loop voltage drive
-    motor1.send_target_state_cmd(0.6)
-    time.sleep(CONST_TIMEOUT)
-    print(f"rad: {motor1.get_rad()}")
-
-    motor1.send_target_state_cmd(-0.6)
-    time.sleep(CONST_TIMEOUT)
-    print(f"rad: {motor1.get_rad()}")
-
-    motor1.send_ask_status_cmd()
-    print_motor(motor1, motor1.recv_status(timeout=1.0))
+    for i in range(1, 7):
+        motors[i].send_ask_status_cmd()
+        print_motor(motors[i], motors[i].recv_status(timeout=1.0))
 
     # Parameter access (0x0A): read -> write -> submit -> save.
     # Requires the motor to be idle; keep it commented out while moving.
@@ -74,7 +77,6 @@ try:
 finally:
     ka1.stop()
     time.sleep(1)
-    print_motor(motor1, motor1.check_motors())
     time.sleep(1)
     send_threading.my_stop()
     recv_threading.my_stop()

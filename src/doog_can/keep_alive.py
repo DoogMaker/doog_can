@@ -94,8 +94,8 @@ class KeepAlive:
                         continue
                     try:
                         frame_id, data = build_frame(node_id, CmdList.ASKSTATUS, 0)
-                        self.send_threading.transmit_slot(
-                            can.Message(arbitration_id=frame_id, is_extended_id=False, data=data)
+                        self.send_threading.transmit_slot( # type: ignore
+                            can.Message(arbitration_id=frame_id, is_extended_id=False, data=data) # type: ignore
                         )
                     except Exception:  # noqa: BLE001, S110
                         pass

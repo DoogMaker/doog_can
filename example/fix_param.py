@@ -1,13 +1,11 @@
 import doog_can as dc
 import time
 
-id = 10
-
 def init_and_start():
     bus1 = dc.can_init("can1")
     send_threading = dc.Transmit_Threading(bus1)
     recv_threading = dc.Receive_Threading(bus1)
-    ka1 = dc.KeepAlive(10, 10, send_threading)
+    ka1 = dc.KeepAlive(1, 3, send_threading)
     send_threading.my_start()
     recv_threading.my_start()
     ka1.start()
@@ -26,11 +24,31 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
 
 bus1, ka1, send_threading, recv_threading = init_and_start()
 
-motor = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, 10, recv_threading.param_resp_dict)
+motors: list[dc.Motor] = []
+for i in range(3):
+    motor = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict,i+1, recv_threading.param_resp_dict)
+    motors.append(motor)
 
+for i in range(3):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KI, 10.0)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
+print("KI Done")
 
-print_motor(motor, motor.recv_status(timeout=1.0))
+for i in range(3):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KD, 1.0)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
+print("KD Done")
 
-time.sleep(0.2)
-
-print(motor.get_rad())
+time.sleep(1.0)
+ka1.stop()
+send_threading.join()
+recv_threading.join()
+bus1.shutdown()

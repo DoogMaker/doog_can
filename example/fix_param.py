@@ -1,24 +1,22 @@
+import doog_can as dc
 import time
 
-import doog_can as dc
-
-CONST_TIMEOUT = 2
+id = 10
 
 def init_and_start():
-    bus1 = dc.can_init("can0")
+    bus1 = dc.can_init("can1")
     send_threading = dc.Transmit_Threading(bus1)
     recv_threading = dc.Receive_Threading(bus1)
-    ka1 = dc.KeepAlive(1, 2, send_threading)
+    ka1 = dc.KeepAlive(10, 10, send_threading)
     send_threading.my_start()
     recv_threading.my_start()
     ka1.start()
     return bus1, ka1, send_threading, recv_threading
 
-
 def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.ParameterResponse | None) -> None:
 
     if isinstance(code, dc.StatusReport):
-        print(f"ID: {motor.node_id} bus: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
+        print(f"ID: {motor.node_id} rads: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
     elif isinstance(code, dc.FaultReport):
         print(f"ID: {motor.node_id}\ncode: {code.fault_code.name if hasattr(code.fault_code, 'name') else code.fault_code}\nin_back_off: {code.in_backoff}\nvalid: {code.valid_status}\nmask: {code.mask.name}\nSTATUS1: {code.STATUS1.name}\nSTATUS2: {code.STATUS2.name}")
     elif isinstance(code, dc.ParameterResponse):
@@ -26,48 +24,13 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
     else:
         print("msg not received.........")
 
+bus1, ka1, send_threading, recv_threading = init_and_start()
 
-try:
-    bus1, ka1, send_threading, recv_threading = init_and_start()
-
-    motor1 = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, 1, recv_threading.param_resp_dict)
-
-    motor1.send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50.0)
-    time.sleep(0.5)
-    motor1.send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
-    motor1.send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
-
-    motor1.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
-
-    motor1.send_ask_status_cmd()
-    print_motor(motor1, motor1.recv_status(timeout=1.0))
-
-    # open-loop speed drive
-    motor1.send_target_state_cmd(0.6)
-    time.sleep(CONST_TIMEOUT)
-
-    motor1.send_target_state_cmd(-0.6)
-    time.sleep(CONST_TIMEOUT)
-
-    # open-loop voltage drive
-    motor1.send_target_state_cmd(0.6)
-    time.sleep(CONST_TIMEOUT)
-
-    motor1.send_target_state_cmd(-0.6)
-    time.sleep(CONST_TIMEOUT)
-
-    motor1.send_ask_status_cmd()
-    print_motor(motor1, motor1.recv_status(timeout=1.0))
+motor = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, 10, recv_threading.param_resp_dict)
 
 
+print_motor(motor, motor.recv_status(timeout=1.0))
 
-finally:
-    ka1.stop()
-    time.sleep(1)
-    print_motor(motor1, motor1.check_motors())
-    time.sleep(1)
-    send_threading.my_stop()
-    recv_threading.my_stop()
-    bus1.shutdown()
+time.sleep(0.2)
+
+print(motor.get_rad())

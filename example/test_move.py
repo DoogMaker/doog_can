@@ -82,6 +82,13 @@ try:
     # motor1.submit()
     # motor1.save()
 
+    ka1.stop()
+    time.sleep(1)
+    time.sleep(1)
+    send_threading.my_stop()
+    recv_threading.my_stop()
+    bus1.shutdown()
+
 
 finally:
     ka1.stop()

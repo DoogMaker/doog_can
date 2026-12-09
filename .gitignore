@@ -5,3 +5,5 @@ __pycache__/
 /reference_examples
 dist/
 buid/
+can0.log
+can1.log

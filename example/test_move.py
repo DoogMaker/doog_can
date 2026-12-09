@@ -9,7 +9,7 @@ class MortorError(Exception):
 CONST_TIMEOUT = 0.5
 
 def init_and_start(start_number: int, stop_number: int,):
-    bus1 = dc.can_init("can0")
+    bus1 = dc.can_init("can1")
     send_threading = dc.Transmit_Threading(bus1)
     recv_threading = dc.Receive_Threading(bus1)
     ka1 = dc.KeepAlive(start_number, stop_number, send_threading)
@@ -35,7 +35,7 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
 bus1, ka1, send_threading, recv_threading = init_and_start(1,6)
 motors: list[dc.Motor] = []
 for i in range(1, 7):
-    motors.append(dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, i, recv_threading.param_resp_dict))
+    motors.append(dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, i+6, recv_threading.param_resp_dict))
 
 try:
 

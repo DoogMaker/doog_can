@@ -43,11 +43,14 @@ class Transmit_Threading(threading.Thread):
 
     def run(self) -> None:
         """Send queued messages until a stop sentinel is received."""
-        while True:
-            msg: can.Message | None = self.messages.get()
-            if msg is None:
-                break
-            self._bus.send(msg)
+        try:
+            while True:
+                msg: can.Message | None = self.messages.get()
+                if msg is None:
+                    break
+                self._bus.send(msg)
+        except Exception as e:
+            print(f"Bus Err: {e}")
 
     def my_start(self) -> None:
         """Start the transmit thread."""

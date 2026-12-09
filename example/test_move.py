@@ -45,6 +45,15 @@ try:
         motors[i].send_ask_status_cmd()
         print_motor(motors[i], motors[i].recv_status(timeout=1.0))
 
+    for i in range(1, 7):
+        motors[i].send_target_state_cmd(0.6)
+        motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50.0)
+        time.sleep(0.5)
+        motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+        time.sleep(0.5)
+        motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+        time.sleep(0.5)
+
         # motors[i].send_target_state_cmd(0.6)
         # time.sleep(CONST_TIMEOUT)
         # print(f"rad: {motors[i].get_rad()}")

@@ -46,7 +46,7 @@ try:
         print_motor(motors[i], motors[i].recv_status(timeout=1.0))
 
     for i in range(0, 6):
-        motors[i].send_target_state_cmd(0.6)
+        # motors[i].send_target_state_cmd(0.6)
         motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50.0)
         time.sleep(0.5)
         motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)

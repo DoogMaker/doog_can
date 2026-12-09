@@ -30,9 +30,9 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
     else:
         print("msg not received.........")
 
-    
 
-bus1, ka1, send_threading, recv_threading = init_and_start(1,6)
+
+bus1, ka1, send_threading, recv_threading = init_and_start(7,12)
 motors: list[dc.Motor] = []
 for i in range(1, 7):
     motors.append(dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, i+6, recv_threading.param_resp_dict))
@@ -72,7 +72,7 @@ try:
 
     for i in range(0, 6):
         motors[i].send_ask_status_cmd()
-        print_motor(motors[i], motors[i].recv_status(timeout=1.0))
+        print(motors[i].get_rad())
 
     # Parameter access (0x0A): read -> write -> submit -> save.
     # Requires the motor to be idle; keep it commented out while moving.

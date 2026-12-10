@@ -108,6 +108,24 @@ for i in range(12):
     time.sleep(0.5)
 print("FEEDFORWARD_VISCOSITY Done")
 
+for i in [3, 6, 9, 12]:
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_INERTIA, 0.01)
+    time.sleep(0.5)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
+print("FEEDFORWARD_INERTIA Done")
+
+for i in [3, 6, 9, 12]:
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_VISCOSITY, 0.02)
+    time.sleep(0.5)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
+print("FEEDFORWARD_VISCOSITY Done")
+
 time.sleep(1.0)
 ka1.stop()
 ka2.stop()

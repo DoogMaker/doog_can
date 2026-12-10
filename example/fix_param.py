@@ -2,7 +2,7 @@ import doog_can as dc
 import time
 
 def init_and_start():
-    bus1 = dc.can_init("can1")
+    bus1 = dc.can_init("can0")
     send_threading = dc.Transmit_Threading(bus1)
     recv_threading = dc.Receive_Threading(bus1)
     ka1 = dc.KeepAlive(1, 3, send_threading)
@@ -30,7 +30,7 @@ for i in range(3):
     motors.append(motor)
 
 for i in range(3):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KI, 10.0)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KI, 1.5)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
@@ -39,13 +39,30 @@ for i in range(3):
 print("KI Done")
 
 for i in range(3):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KD, 1.0)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KD, 0)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
     time.sleep(0.5)
 print("KD Done")
+
+for i in range(3):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+print("KP Done")
+
+for i in range(3):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 600)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+print("POSITION_ERROR_TIMEOUT_TICK Done")
+
 
 time.sleep(1.0)
 ka1.stop()

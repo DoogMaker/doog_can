@@ -6,8 +6,6 @@ import doog_can as dc
 class MortorError(Exception):
     pass
 
-CONST_TIMEOUT = 0.5
-
 def init_and_start(start_number: int, stop_number: int,):
     bus1 = dc.can_init("can1")
     send_threading = dc.Transmit_Threading(bus1)
@@ -32,68 +30,73 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
 
 
 
-bus1, ka1, send_threading, recv_threading = init_and_start(7,12)
+bus1, ka1, send_threading1, recv_threading1 = init_and_start(1,6)
+bus2, ka2, send_threading2, recv_threading2 = init_and_start(7,12)
+
 motors: list[dc.Motor] = []
-for i in range(1, 7):
-    motors.append(dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict, i+6, recv_threading.param_resp_dict))
+for i in range(6):
+    motors.append(dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict, i+1, recv_threading1.param_resp_dict))
+for i in range(6):
+    motors.append(dc.Motor(send_threading2.messages, recv_threading2.msg_dict, recv_threading2.fault_msg_dict, i+7, recv_threading2.param_resp_dict))
 
 try:
+    q_stand: list[float] = [
+        0, 1, 1,
+        -0, -1, -1,
+        -0, 1, 1,
+        0, -1, -1,
+    ]
+    q_lie: list[float] = [
+        0,0,0,
+        0,0,0,
+        0,0,0,
+        0,0,0,
+    ]
 
-    for i in range(0, 6):
-        motors[i].send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
-        time.sleep(CONST_TIMEOUT)
-        motors[i].send_ask_status_cmd()
-        print_motor(motors[i], motors[i].recv_status(timeout=1.0))
+    print("Switching model ..")
+    for motor in motors:
+        motor.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
+        time.sleep(0.1)
 
-    for i in range(0, 6):
-        # motors[i].send_target_state_cmd(0.6)
-        motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50.0)
-        time.sleep(0.5)
-        motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-        time.sleep(0.5)
-        motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-        time.sleep(0.5)
+    print("Standing ...")
+    for i in range(100):
+        for motor_num in range(12):
+            motors[motor_num].send_target_state_cmd((q_stand[motor_num]-q_lie[motor_num])*i/100)
+            time.sleep(0.1)
 
-        # motors[i].send_target_state_cmd(0.6)
-        # time.sleep(CONST_TIMEOUT)
-        # print(f"rad: {motors[i].get_rad()}")
+    time.sleep(2.5)
+    rads: list[float | None] = []
+    for motor in motors:
+        rad = motor.get_rad()
+        rads.append(rad)
+        time.sleep(0.1)
+    print(f"rads is {rads}")
+    time.sleep(2.5)
 
-        # motors[i].send_target_state_cmd(-0.6)
-        # time.sleep(CONST_TIMEOUT)
-        # print(f"rad: {motors[i].get_rad()}")
-        # motors[i].send_target_state_cmd(0.6)
-        # time.sleep(CONST_TIMEOUT)
-        # print(f"rad: {motors[i].get_rad()}")
-
-        # motors[i].send_target_state_cmd(-0.6)
-        # time.sleep(CONST_TIMEOUT)
+    print("Lie ...")
+    for i in range(100):
+        for motor_num in range(12):
+            motors[motor_num].send_target_state_cmd((q_lie[motor_num]-q_stand[motor_num])*i/100)
+            time.sleep(0.1)
 
     time.sleep(2)
 
-    for i in range(0, 6):
-        motors[i].send_ask_status_cmd()
-        print(motors[i].get_rad())
-
-    # Parameter access (0x0A): read -> write -> submit -> save.
-    # Requires the motor to be idle; keep it commented out while moving.
-    # resp = motor1.read_param(dc.ParamId.SPEED_LOOP_KP, timeout=1.0)
-    # print_motor(motor1, resp)
-    # motor1.write_param(dc.ParamId.SPEED_LOOP_KP, 0.1)
-    # motor1.submit()
-    # motor1.save()
 
     ka1.stop()
-    time.sleep(1)
-    time.sleep(1)
-    send_threading.my_stop()
-    recv_threading.my_stop()
+    send_threading1.my_stop()
+    recv_threading1.my_stop()
     bus1.shutdown()
-
+    ka2.stop()
+    send_threading2.my_stop()
+    recv_threading2.my_stop()
+    bus2.shutdown()
 
 finally:
     ka1.stop()
-    time.sleep(1)
-    time.sleep(1)
-    send_threading.my_stop()
-    recv_threading.my_stop()
+    send_threading1.my_stop()
+    recv_threading1.my_stop()
     bus1.shutdown()
+    ka2.stop()
+    send_threading2.my_stop()
+    recv_threading2.my_stop()
+    bus2.shutdown()

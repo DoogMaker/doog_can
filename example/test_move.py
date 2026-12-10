@@ -53,6 +53,9 @@ try:
         0,0,0,
     ]
 
+    for motor in motors:
+        print_motor(motor, motor.recv_status(timeout=0.1))
+
     print("Switching model ..")
     for motor in motors:
         motor.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)

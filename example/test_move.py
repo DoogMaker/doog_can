@@ -56,13 +56,16 @@ try:
     print("Switching model ..")
     for motor in motors:
         motor.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
-        time.sleep(0.1)
+
+    time.sleep(0.5)
 
     print("Standing ...")
     for i in range(50):
         for motor_num in range(12):
-            motors[motor_num].send_target_state_cmd((q_stand[motor_num]-q_lie[motor_num])*i/100)
-            time.sleep(0.1)
+            motors[motor_num].send_target_state_cmd(
+                q_lie[motor_num] + (
+                    (q_stand[motor_num]-q_lie[motor_num])*(i+1)/100)
+            )
 
     time.sleep(2.5)
     rads: list[float | None] = []
@@ -76,8 +79,11 @@ try:
     print("Lie ...")
     for i in range(50):
         for motor_num in range(12):
-            motors[motor_num].send_target_state_cmd((q_lie[motor_num]-q_stand[motor_num])*i/100)
-            time.sleep(0.1)
+            motors[motor_num].send_target_state_cmd(
+                q_stand[motor_num] + (
+                    (q_lie[motor_num]-q_stand[motor_num])*(i+1)/100)
+                )
+
 
     time.sleep(2)
 

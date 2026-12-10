@@ -67,7 +67,7 @@ try:
         for motor_num in range(12):
             motors[motor_num].send_target_state_cmd(
                 q_lie[motor_num] + (
-                    (q_stand[motor_num]-q_lie[motor_num])*(i+1)/100)
+                    (q_stand[motor_num]-q_lie[motor_num])*(i+1)/50)
             )
             time.sleep(0.01)
 
@@ -85,7 +85,7 @@ try:
         for motor_num in range(12):
             motors[motor_num].send_target_state_cmd(
                 q_stand[motor_num] + (
-                    (q_lie[motor_num]-q_stand[motor_num])*(i+1)/100)
+                    (q_lie[motor_num]-q_stand[motor_num])*(i+1)/50)
                 )
             time.sleep(0.01)
 

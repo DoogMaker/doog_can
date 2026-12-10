@@ -1,5 +1,7 @@
-import doog_can as dc
 import time
+
+import doog_can as dc
+
 
 def init_and_start(this_can: str, id_sa: int, id_so: int):
     bus = dc.can_init(this_can)
@@ -60,7 +62,7 @@ for i in range(12):
 print("KP Done")
 
 for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 600)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 2000)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
@@ -69,7 +71,7 @@ for i in range(12):
 print("POSITION_ERROR_TIMEOUT_TICK Done")
 
 for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KP, 0.2)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KP, 0.8)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
@@ -78,13 +80,34 @@ for i in range(12):
 print("SPEED_LOOP_KP Done")
 
 for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KI, 0.9)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KI, 1.5)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
     time.sleep(0.5)
 print("SPEED_LOOP_KI Done")
+# 010D 0.005
+# 010E 0.01
+
+for i in range(12):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_INERTIA, 0.005)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
+print("FEEDFORWARD_INERTIA Done")
+
+for i in range(12):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_VISCOSITY, 0.01)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
+print("FEEDFORWARD_VISCOSITY Done")
+
 time.sleep(1.0)
 ka1.stop()
 ka2.stop()

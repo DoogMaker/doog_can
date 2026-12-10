@@ -1,15 +1,15 @@
 import doog_can as dc
 import time
 
-def init_and_start():
-    bus1 = dc.can_init("can0")
+def init_and_start(this_can: str, id_sa: int, id_so: int):
+    bus = dc.can_init(this_can)
     send_threading = dc.Transmit_Threading(bus1)
     recv_threading = dc.Receive_Threading(bus1)
-    ka1 = dc.KeepAlive(1, 3, send_threading)
+    ka = dc.KeepAlive(id_sa, id_so, send_threading)
     send_threading.my_start()
     recv_threading.my_start()
-    ka1.start()
-    return bus1, ka1, send_threading, recv_threading
+    ka.start()
+    return bus, ka, send_threading, recv_threading
 
 def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.ParameterResponse | None) -> None:
 
@@ -22,14 +22,17 @@ def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.Par
     else:
         print("msg not received.........")
 
-bus1, ka1, send_threading, recv_threading = init_and_start()
-
+bus1, ka1, send_threading1, recv_threading1 = init_and_start("can0", 1, 6)
+bus2, ka2, send_threading2, recv_threading2 = init_and_start("can1", 7, 12)
 motors: list[dc.Motor] = []
-for i in range(3):
-    motor = dc.Motor(send_threading.messages, recv_threading.msg_dict, recv_threading.fault_msg_dict,i+1, recv_threading.param_resp_dict)
+for i in range(6):
+    motor = dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict,i+1, recv_threading1.param_resp_dict)
+    motors.append(motor)
+for i in range(6,12):
+    motor = dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict,i+1, recv_threading1.param_resp_dict)
     motors.append(motor)
 
-for i in range(3):
+for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KI, 1.5)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
@@ -38,7 +41,7 @@ for i in range(3):
     time.sleep(0.5)
 print("KI Done")
 
-for i in range(3):
+for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KD, 0)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
@@ -47,7 +50,7 @@ for i in range(3):
     time.sleep(0.5)
 print("KD Done")
 
-for i in range(3):
+for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
@@ -55,7 +58,7 @@ for i in range(3):
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
 print("KP Done")
 
-for i in range(3):
+for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 600)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
@@ -63,11 +66,26 @@ for i in range(3):
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
 print("POSITION_ERROR_TIMEOUT_TICK Done")
 
+for i in range(12):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KP, 0.2)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+print("POSITION_ERROR_TIMEOUT_TICK Done")
 
+for i in range(12):
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KI, 0.9)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.5)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+print("POSITION_ERROR_TIMEOUT_TICK Done")
 time.sleep(1.0)
 ka1.stop()
-send_threading.my_stop()
-recv_threading.my_stop()
-send_threading.join()
-recv_threading.join()
+ka2.stop()
+send_threading1.my_stop()
+recv_threading1.my_stop()
+send_threading2.my_stop()
+recv_threading2.my_stop()
 bus1.shutdown()

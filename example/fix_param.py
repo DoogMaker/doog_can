@@ -51,7 +51,7 @@ for i in range(12):
 print("KD Done")
 
 for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 50)
+    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 100)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)

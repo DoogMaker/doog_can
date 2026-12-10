@@ -66,6 +66,8 @@ print("POSITION_ERROR_TIMEOUT_TICK Done")
 
 time.sleep(1.0)
 ka1.stop()
+send_threading.my_stop()
+recv_threading.my_stop()
 send_threading.join()
 recv_threading.join()
 bus1.shutdown()

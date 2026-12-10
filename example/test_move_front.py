@@ -69,6 +69,7 @@ try:
                 q_lie[motor_num] + (
                     (q_stand[motor_num]-q_lie[motor_num])*(i+1)/100)
             )
+            time.sleep(0.01)
 
     time.sleep(2.5)
     rads: list[float | None] = []
@@ -86,6 +87,7 @@ try:
                 q_stand[motor_num] + (
                     (q_lie[motor_num]-q_stand[motor_num])*(i+1)/100)
                 )
+            time.sleep(0.01)
 
 
     time.sleep(2)

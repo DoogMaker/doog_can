@@ -3,8 +3,8 @@ import time
 
 def init_and_start(this_can: str, id_sa: int, id_so: int):
     bus = dc.can_init(this_can)
-    send_threading = dc.Transmit_Threading(bus1)
-    recv_threading = dc.Receive_Threading(bus1)
+    send_threading = dc.Transmit_Threading(bus)
+    recv_threading = dc.Receive_Threading(bus)
     ka = dc.KeepAlive(id_sa, id_so, send_threading)
     send_threading.my_start()
     recv_threading.my_start()
@@ -29,7 +29,7 @@ for i in range(6):
     motor = dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict,i+1, recv_threading1.param_resp_dict)
     motors.append(motor)
 for i in range(6,12):
-    motor = dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict,i+1, recv_threading1.param_resp_dict)
+    motor = dc.Motor(send_threading2.messages, recv_threading2.msg_dict, recv_threading2.fault_msg_dict,i+1, recv_threading2.param_resp_dict)
     motors.append(motor)
 
 for i in range(12):
@@ -56,6 +56,7 @@ for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
 print("KP Done")
 
 for i in range(12):
@@ -64,6 +65,7 @@ for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.5)
 print("POSITION_ERROR_TIMEOUT_TICK Done")
 
 for i in range(12):
@@ -72,7 +74,8 @@ for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-print("POSITION_ERROR_TIMEOUT_TICK Done")
+    time.sleep(0.5)
+print("SPEED_LOOP_KP Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KI, 0.9)
@@ -80,7 +83,8 @@ for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
     time.sleep(0.5)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-print("POSITION_ERROR_TIMEOUT_TICK Done")
+    time.sleep(0.5)
+print("SPEED_LOOP_KI Done")
 time.sleep(1.0)
 ka1.stop()
 ka2.stop()
@@ -89,3 +93,4 @@ recv_threading1.my_stop()
 send_threading2.my_stop()
 recv_threading2.my_stop()
 bus1.shutdown()
+bus2.shutdown()

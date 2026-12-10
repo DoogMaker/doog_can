@@ -49,7 +49,7 @@ KEEPALIVE_INIT_STAGGER_MS: int = 1
 SCALE_SPEED: int        = 10
 SCALE_VOLTAGE: int      = 100
 SCALE_TORQUE: int       = 100
-SCALE_POSITION: int     = 1000
+SCALE_POSITION: int     = 10000
 SCALE_CURRENT: int      = 100
 SCALE_NOW_RAD: int      = 10000
 

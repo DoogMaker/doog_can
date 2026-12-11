@@ -36,95 +36,116 @@ for i in range(6,12):
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KI, 1.5)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("KI Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KD, 0)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("KD Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 100)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("KP Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 2000)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("POSITION_ERROR_TIMEOUT_TICK Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KP, 0.8)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("SPEED_LOOP_KP Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KI, 1.5)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("SPEED_LOOP_KI Done")
 # 010D 0.005
 # 010E 0.01
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_INERTIA, 0.005)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("FEEDFORWARD_INERTIA Done")
 
 for i in range(12):
     motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_VISCOSITY, 0.01)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("FEEDFORWARD_VISCOSITY Done")
 
 for i in [3, 6, 9, 12]:
     motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_INERTIA, 0.01)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("FEEDFORWARD_INERTIA Done")
 
 for i in [3, 6, 9, 12]:
     motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_VISCOSITY, 0.02)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
     motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.5)
+    time.sleep(0.01)
 print("FEEDFORWARD_VISCOSITY Done")
+
+for i in [3, 6, 9, 12]:
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_THRESHOLD, 0.1)
+    time.sleep(0.01)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.01)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.01)
+print("FEEDFORWARD_VISCOSITY Done")
+
+for i in [3, 6, 9, 12]:
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 2000)
+    time.sleep(0.01)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
+    time.sleep(0.01)
+    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
+    time.sleep(0.01)
+print("FEEDFORWARD_VISCOSITY Done")
+
+# 0117 0.1
+# 0115 2000
 
 time.sleep(1.0)
 ka1.stop()

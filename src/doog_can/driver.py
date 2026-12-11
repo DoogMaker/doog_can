@@ -1,7 +1,7 @@
 """Provide an interface to control the motor over the CAN bus"""
 import queue
 import time
-
+import numpy as np
 import can
 
 from .constants import (
@@ -79,7 +79,7 @@ class Motor:
         """
         return self._get(self.recv_dir.get(self.node_id), timeout)
 
-    def get_rad(self, timeout: float | None = 0.0) -> float | None:
+    def get_rad(self, timeout: float | None = 0.0) -> tuple[float , float] | None:
         """Get now rad for motor
 
         Args:
@@ -92,7 +92,7 @@ class Motor:
         can_frame: can.Message | None = self._get(self.recv_dir.get(self.node_id), timeout)
         if can_frame is not None:
             msg: bytes = bytes(can_frame)
-            return self.decode_ask_status(msg).now_rad
+            return self.decode_ask_status(msg).now_rad, self.decode_ask_status(msg).current
         else:
             print("Err in get_rad")
             return None

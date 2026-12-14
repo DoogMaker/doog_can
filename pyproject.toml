@@ -1,6 +1,6 @@
 [project]
 name = "doog-can"
-version = "0.2.2"
+version = "0.3.0"
 license = "MIT"
 description = "Add your description here"
 readme = "README.md"

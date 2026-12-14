@@ -427,7 +427,7 @@ class Motor:
             self.bootloader_dict, self.decode_bootloader_reject, timeout
         )
 
-    def _recv_decoded(self, queues, decoder, timeout):
+    def _recv_decoded(self, queues: queue.Queue[can.Message] | None, decoder, timeout: float):
         """Pop from ``queues[node_id]`` and run ``decoder`` on the payload."""
         if queues is None:
             return None

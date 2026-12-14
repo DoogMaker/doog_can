@@ -241,7 +241,7 @@ def check_parameters(motor: dc.Motor) -> None:
     motor.commit()
     commit = motor.recv_parameter_response(timeout=0.5)
     check(
-        "COMMIT 成功",
+        "COMMIT",
         commit is not None
         and commit.opcode == dc.ParamRespOpcode.COMMIT
         and commit.error_code == dc.ParamErrorCode.OK,
@@ -270,7 +270,7 @@ def check_parameters(motor: dc.Motor) -> None:
     motor.save()
     saved = motor.recv_parameter_response(timeout=1.0)
     check(
-        "SAVE 成功(落盘的仍是原值)",
+        "SAVE",
         saved is not None
         and saved.opcode == dc.ParamRespOpcode.SAVE
         and saved.error_code == dc.ParamErrorCode.OK,
@@ -432,7 +432,7 @@ def main() -> int:
             note(f"收尾时收到慢状态: {describe(slow)}")
 
     finally:
-        keep_alive.stop()
+        # keep_alive.stop()
         send_threading.my_stop()
         recv_threading.my_stop()
         bus.shutdown()

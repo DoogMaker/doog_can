@@ -97,11 +97,11 @@ class KeepAlive:
                         self.send_threading.transmit_slot( # type: ignore
                             can.Message(arbitration_id=frame_id, is_extended_id=False, data=data) # type: ignore
                         )
-                    except Exception:  # noqa: BLE001, S110
+                    except Exception:
                         pass
                     # 刷新 last_sent
                     last_sent[node_id] = time.perf_counter()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _go(self) -> None:

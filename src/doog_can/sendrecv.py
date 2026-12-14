@@ -3,12 +3,18 @@ import threading
 
 import can
 
+from doog_can.protocol import decode_faultcode
+
 from .constants import (
     FEEDBACK_FAULT_ID_BASE,
     FEEDBACK_FRAME_ID_BASE,
     FEEDBACK_PARAM_ID_BASE,
     NODE_ID_MAX,
     NODE_ID_MIN,
+)
+
+from .protocol import (
+    FaultReport,
 )
 
 MAXSIZE = 100
@@ -102,13 +108,14 @@ class Receive_Threading(threading.Thread):
             return
         elif FAULT_FRAME_ID_MIN <= frame_id <= FAULT_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_FAULT_ID_BASE
-            target = self.fault_msg_dict
+            fault_return: FaultReport = decode_faultcode(bytes(msg))
+            print(f"ID: {node_id} Fault: {fault_return.fault_code} {fault_return.STATUS1} {fault_return.STATUS2}")
+            return
         elif PARAM_FRAME_ID_MIN <= frame_id <= PARAM_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_PARAM_ID_BASE
             target = self.param_resp_dict
         else:
             return
-
         target[node_id].put(msg)
 
     def run(self) -> None:

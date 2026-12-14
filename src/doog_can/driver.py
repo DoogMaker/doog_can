@@ -78,12 +78,12 @@ class Motor:
         """
         return self._get(self.recv_dir.get(self.node_id), timeout)
 
-    def get_rad(self, timeout: float | None = 0.0) -> tuple[float , float] | None:
-        """Get now rad for motor
+    def get_rad_current(self, timeout: float | None = 0.0) -> tuple[float , float] | None:
+        """Get now rad and current for motor
 
         Args:
             time: Second to wait for a frame. ''0'' returns immediately and
-                ''None''blocks until a frame arrives
+                ''None'' blocks until a frame arrives
 
         Returns:
             the received frame, or ''None'' if none arrived in time.
@@ -93,7 +93,7 @@ class Motor:
             msg: bytes = bytes(can_frame)
             return self.decode_ask_status(msg).now_rad, self.decode_ask_status(msg).current
         else:
-            print("Err in get_rad")
+            print("Err in get_rad_current")
             return None
 
     @staticmethod
@@ -324,14 +324,17 @@ class Motor:
     # ------------------------------------------------------------------
     # Decoding
     # ------------------------------------------------------------------
+    @staticmethod
     def decode_ask_status(self, msgdata: bytes | bytearray) -> StatusReport:
         """Decode a status frame."""
         return decode_frame(bytes(msgdata))
 
+    @staticmethod
     def decode_fault_code(self, msgdata: bytes | bytearray) -> FaultReport:
         """Decode a fault frame."""
         return decode_faultcode(bytes(msgdata))
 
+    @staticmethod
     def decode_param_response(self, msgdata: bytes | bytearray) -> ParameterResponse:
         """Decode a parameter response frame."""
         return decode_parameter_response(bytes(msgdata))

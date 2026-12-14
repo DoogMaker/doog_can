@@ -241,7 +241,7 @@ def check_parameters(motor: dc.Motor) -> None:
     motor.commit()
     commit = motor.recv_parameter_response(timeout=0.5)
     check(
-        "COMMIT",
+        "COMMIT 成功",
         commit is not None
         and commit.opcode == dc.ParamRespOpcode.COMMIT
         and commit.error_code == dc.ParamErrorCode.OK,
@@ -436,6 +436,7 @@ def main() -> int:
         # send_threading.my_stop()
         # recv_threading.my_stop()
         # bus.shutdown()
+        pass
 
     print("\n== 结果 ==")
     if failures:

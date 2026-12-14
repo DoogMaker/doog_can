@@ -2,7 +2,7 @@
 .venv/
 __pycache__/
 *.py[cod]
-/reference_examples
+/reference_examples/
 dist/
 buid/
 can0.log

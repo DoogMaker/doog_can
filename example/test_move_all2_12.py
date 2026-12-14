@@ -80,8 +80,9 @@ try:
     time.sleep(2.5)
     rads: list[float | None] = []
     for motor in motors:
-        rad = motor.get_rad()
-        rads.append(rad)
+        rad_current = motor.get_rad_current()
+        if rad_current is not None:
+            rads.append(rad_current[0])
         time.sleep(0.1)
     print(f"rads is {rads}")
     time.sleep(2.5)

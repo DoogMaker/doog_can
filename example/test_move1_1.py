@@ -445,6 +445,10 @@ def main() -> int:
             print(f"  - {name}")
         return 1
     print("全部通过")
+
+    print("延迟...")
+    while True:
+        time.sleep(0.1)
     return 0
 
 

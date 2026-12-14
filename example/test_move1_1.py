@@ -30,9 +30,9 @@ try:
     motor.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
 
     motor.send_target_state_cmd(0.8)
-    time.sleep(0.5)
+    time.sleep(2)
     motor.send_target_state_cmd(-0.8)
-    time.sleep(1)
+    time.sleep(2)
 
     rad_current = motor.get_rad_current()
     if rad_current is not None:

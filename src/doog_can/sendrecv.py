@@ -109,7 +109,7 @@ class Receive_Threading(threading.Thread):
         elif FAULT_FRAME_ID_MIN <= frame_id <= FAULT_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_FAULT_ID_BASE
             fault_return: FaultReport = decode_faultcode(bytes(msg))
-            print(f"ID: {node_id} Fault: {fault_return.fault_code} {fault_return.STATUS1} {fault_return.STATUS2}")
+            print(f"ID: {node_id} Fault: {fault_return.fault_code.name} {fault_return.STATUS1.name} {fault_return.STATUS2.name}")
             return
         elif PARAM_FRAME_ID_MIN <= frame_id <= PARAM_FRAME_ID_MAX:
             node_id = frame_id - FEEDBACK_PARAM_ID_BASE

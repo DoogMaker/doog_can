@@ -66,7 +66,7 @@ class FaultReport:
         STATUS1: Driver fault register 1 (only valid for hardware faults).
         STATUS2: Driver fault register 2 (only valid for hardware faults).
     """
-    fault_code: MotorFaultCode_z | int
+    fault_code: MotorFaultCode_z
     in_backoff: bool
     valid_status: bool
     mask: MotorFaultCode_mask
@@ -423,9 +423,11 @@ def decode_faultcode(msgdata: bytes) -> FaultReport:
         raise ValueError(f"msgdata should {CAN_DATA_LEN} bytes, but {len(msgdata)} bytes")
 
     try:
-        fault_code: MotorFaultCode_z | int = MotorFaultCode_z(msgdata[0])
+        fault_code: MotorFaultCode_z = MotorFaultCode_z(msgdata[0])
     except ValueError:
-        fault_code = msgdata[0]
+        # fault_code = msgdata[0]
+        print("Unkonw Fault_code")
+        fault_code = MotorFaultCode_z.NONE
 
     in_backoff = bool(msgdata[1] & 0x01)
     # The firmware sets byte1 to exactly 0x03 when the driver registers are

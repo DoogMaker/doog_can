@@ -1,42 +1,73 @@
-"""Define constants and enumerations for the CAN motor protocol.
+"""Define constants and enumerations for the FlowDrive CAN protocol.
 
-This module is the single source of truth for the wire protocol and mirrors the
-Rust implementation in ``reference_examples/flow_driver``
-(``src/protocol/constants.rs``). Keep the numeric values in sync with it.
+This module is the single source of truth for the wire protocol described in
+``CAN帧全解.md`` (classic CAN, 1 Mbps, standard 11-bit IDs, ``node`` = 1..12).
+Multi-byte fields are little endian (low byte first) and signed values use two's
+complement.
+
+Two rules come straight from the firmware and are easy to get wrong:
+
+* **The DLC must match exactly.** Every command frame has a fixed length
+  (:data:`CMD_DLC`); a frame with the wrong length is silently dropped and the
+  firmware increments ``fdcan_cmd_reject_count``. Never pad a command frame to
+  8 bytes, e.g. ``SET_POSITION`` is 5 bytes and 8 bytes is rejected.
+* **Feedback frames are always 8 bytes**, so the decoders in
+  :mod:`doog_can.protocol` require exactly :data:`CAN_DATA_LEN` bytes.
 """
+from dataclasses import dataclass
 from enum import IntEnum, IntFlag
 
 # ---------------------------------------------------------------------------
 # Frame arbitration IDs
 # ---------------------------------------------------------------------------
-# Base arbitration ID for outgoing command frames.
+# Reserved broadcast frame. The firmware ignores it: no action, no comm-alive
+# refresh. Only useful as a bus "hello" or for scope triggering.
+BROADCAST_FRAME_ID: int = 0x080
+# Base arbitration ID for outgoing command frames (0x100 + node).
 CMD_FRAME_ID_BASE: int = 0x100
-# Base arbitration ID for incoming status feedback frames.
-FEEDBACK_FRAME_ID_BASE: int = 0x200
-# Base arbitration ID for incoming fault detail frames.
+# Base arbitration ID for outgoing MIT data frames (0x110 + node).
+MIT_FRAME_ID_BASE: int = 0x110
+# Base arbitration ID for fast status frames (0x200 + node), GET_STATUS reply.
+FAST_FRAME_ID_BASE: int = 0x200
+# Base arbitration ID for slow status frames (0x280 + node), sent with
+# GET_STATUS only while a fault is latched.
+SLOW_FRAME_ID_BASE: int = 0x280
+# Base arbitration ID for fault event frames (0x300 + node), pushed on a new
+# fault or a newly set fault bit, retried at most every 100 ms while failing.
 FEEDBACK_FAULT_ID_BASE: int = 0x300
-# Base arbitration ID for incoming parameter response frames.
+# Base arbitration ID for parameter response frames (0x400 + node).
 FEEDBACK_PARAM_ID_BASE: int = 0x400
+# Base arbitration ID for info response frames (0x480 + node), GET_INFO reply.
+FEEDBACK_INFO_ID_BASE: int = 0x480
+# Base arbitration ID for boot diagnostic replies (0x500 + node),
+# GET_BOOT_DIAG reply.
+FEEDBACK_BOOT_DIAG_ID_BASE: int = 0x500
+# Base arbitration ID for ENTER_BOOTLOADER rejection replies (0x580 + node).
+# Entering the bootloader is never acknowledged on success.
+FEEDBACK_BOOTLOADER_ID_BASE: int = 0x580
+
+# Legacy alias kept for call sites written against the pre-0.4 protocol, where
+# there was a single 0x200 status family.
+FEEDBACK_FRAME_ID_BASE: int = FAST_FRAME_ID_BASE
 
 # Minimum valid motor node ID.
 NODE_ID_MIN: int = 1
 # Maximum valid motor node ID.
 NODE_ID_MAX: int = 12
-# Length in bytes of every CAN data field.
+# Length in bytes of every feedback data field.
 CAN_DATA_LEN: int = 8
 
 # CAN bus bitrate in bits per second.
 CAN_BITRATE_BPS: int = 1_000_000
 
-# Communication timeout in milliseconds.
+# Communication timeout in milliseconds used by the firmware watchdog.
 COMM_TIMEOUT_MS: float = 20.0
 
 # ---------------------------------------------------------------------------
-# Keep-alive timing, mirroring ALIVE_TIMEOUT / SEND_TIMEOUT / INIT_ITER in the
-# Rust reference implementation (``src/can/constants.rs``).
+# Keep-alive timing
 # ---------------------------------------------------------------------------
 # Heartbeat interval of every single node, independent of how many nodes are
-# kept alive.
+# kept alive. GET_STATUS is the frame that refreshes the firmware watchdog.
 ALIVE_TIMEOUT_MS: int = 15
 # Tick of the keep-alive scheduling loop.
 KEEPALIVE_TICK_MS: int = 2
@@ -44,258 +75,294 @@ KEEPALIVE_TICK_MS: int = 2
 KEEPALIVE_INIT_STAGGER_MS: int = 1
 
 # ---------------------------------------------------------------------------
-# Scale factors used to convert between physical values and raw integers.
+# Scale factors and physical limits
 # ---------------------------------------------------------------------------
-SCALE_SPEED: int        = 10
-SCALE_VOLTAGE: int      = 100
-SCALE_TORQUE: int       = 100
-SCALE_POSITION: int     = 10000
-SCALE_CURRENT: int      = 100
-SCALE_NOW_RAD: int      = 10000
+# SET_SPEED: int16, 0.1 rad/s, output side.
+SCALE_SPEED: int = 10
+# SET_POSITION: int32, 0.0001 rad, output side.
+SCALE_POSITION: int = 10000
+
+# Fast status: position 0.001 rad, velocity 0.01 rad/s, torque 0.01 Nm.
+SCALE_FAST_POSITION: int = 1000
+SCALE_FAST_VELOCITY: int = 100
+SCALE_FAST_TORQUE: int = 100
+
+# Slow status: bus voltage 0.01 V, coil temperature 0.1 degC.
+SCALE_BUS_VOLTAGE: int = 100
+SCALE_TEMPERATURE: int = 10
+
+# Driver-side clamps applied after decoding a SET_SPEED command: the firmware
+# multiplies by the gear ratio and clamps to +-200 rad/s on the motor shaft.
+SPEED_LIMIT_OUTPUT: float = 16.0
+# Default soft limits for SET_POSITION, in rad on the output side.
+SOFT_LIMIT_DEFAULT_MIN: float = -3.14159
+SOFT_LIMIT_DEFAULT_MAX: float = 3.14159
+# Output-side to motor-shaft gear ratio.
+GEAR_RATIO: float = 12.5
+
+# MIT frame field LSBs, all expressed on the motor shaft.
+MIT_Q_LSB: float = 0.00125
+MIT_V_LSB: float = 0.1
+MIT_KP_LSB: float = 0.001
+MIT_KD_LSB: float = 0.0001
+MIT_TAU_LSB: float = 0.001
+
+# GET_INFO / boot diagnostic constants reported by the current firmware.
+FIRMWARE_MAJOR_VERSION: int = 1
+HARDWARE_VERSION: int = 1
+PROTOCOL_VERSION: int = 1
+# Capability bits are reported as a fixed mask today; bit meanings are not part
+# of the documented protocol yet.
+CAPABILITY_ALL: int = 0x0F
+
+# Magic payload of ENTER_BOOTLOADER ("FLUP").
+BOOTLOADER_MAGIC: bytes = b"FLUP"
 
 
 class CmdList(IntEnum):
-    """Command identifiers sent from the host to a motor node.
+    """Command codes carried in byte0 of a command frame (0x100 + node).
 
-    Values follow ``EncodeCommand`` in the Rust reference implementation:
-
-    0x01  TARGET_SPEED        Set target speed (rad/s).
-    0x02  OPENLOOP_VOLTAGE    Set open-loop voltage (V).
-    0x03  SWITCH_MODELS       Switch control mode.
-    0x04  SET_DIRECTION       Set rotation direction.
-    0x05  TARGET_TORQUE       Set target torque (N*m).
-    0x06  TARGET_STATE        Set target position (rad).
-    0x07  KEEPALIVE           Keep-alive heartbeat with no payload.
-    0x08  ASKSTATUS           Request a status feedback frame.
-    0x09  SET_NODE_NUMBER     Reassign the node ID of the motor.
-    0x0A  GENERAL_PARAMETERS  Read/write/submit/save/reset parameters.
-
-    The legacy member names (``SPEED``, ``VOLTAGE``, ``MODE``, ``DIRECTION``,
-    ``TORQUE``, ``POSITION``) are kept as aliases so existing call sites keep
-    working.
+    ``SET_PARAM`` is a parameter transaction whose layout is described by
+    :class:`ParamOpcode`; ``ENTER_BOOTLOADER`` carries :data:`BOOTLOADER_MAGIC`
+    and is never acknowledged on success.
     """
-    TARGET_SPEED        = 0x01
-    OPENLOOP_VOLTAGE    = 0x02
-    SWITCH_MODELS       = 0x03
-    SET_DIRECTION       = 0x04
-    TARGET_TORQUE       = 0x05
-    TARGET_STATE        = 0x06
-    KEEPALIVE           = 0x07
-    ASKSTATUS           = 0x08
-    SET_NODE_NUMBER     = 0x09
-    GENERAL_PARAMETERS  = 0x0A
-
-    # Legacy aliases (same values as the members above).
-    SPEED       = 0x01
-    VOLTAGE     = 0x02
-    MODE        = 0x03
-    DIRECTION   = 0x04
-    TORQUE      = 0x05
-    POSITION    = 0x06
+    SET_MODE            = 0x01
+    SET_SPEED           = 0x02
+    SET_POSITION        = 0x03
+    SET_ESTOP           = 0x04
+    SET_NODE_ID         = 0x05
+    CLEAR_FAULT         = 0x06
+    GET_STATUS          = 0x07
+    SET_PARAM           = 0x08
+    GET_INFO            = 0x09
+    GET_BOOT_DIAG       = 0x0A
+    ENTER_BOOTLOADER    = 0x0B
 
 
-class SwitchMode(IntEnum):
-    """
-    0	IDLE	                No output.
-    1	open-loop	            Open-loop voltage/speed drive.
-    2	align	                Two-step rotor alignment.
-    3	closed-loop torque      With Iq directly commanded.
-    4   closed-loop speed	    Speed loop -> current loop.
-    5	closed-loop position	Position loop -> speed loop -> current loop.
-    6   FAULT                   Fault state (feedback only).
-    """
-    IDLE            = 0
-    OPENLOOP        = 1
-    ALIGN           = 2
-    CLOSED_TORQUE   = 3
-    CLOSED_SPEED    = 4
-    CLOSED_POSITION = 5
-    FAULT           = 6
+#: Exact DLC of every command frame. ``SET_PARAM`` is variable (4 or 8) and is
+#: therefore not listed.
+CMD_DLC: dict[CmdList, int] = {
+    CmdList.SET_MODE: 2,
+    CmdList.SET_SPEED: 3,
+    CmdList.SET_POSITION: 5,
+    CmdList.SET_ESTOP: 2,
+    CmdList.SET_NODE_ID: 2,
+    CmdList.CLEAR_FAULT: 1,
+    CmdList.GET_STATUS: 1,
+    CmdList.GET_INFO: 1,
+    CmdList.GET_BOOT_DIAG: 1,
+    CmdList.ENTER_BOOTLOADER: 5,
+}
 
 
-# The same 0..6 value set is used for the command side and the feedback side.
-CommandMode = SwitchMode
-FeedbackMode = SwitchMode
+class Mode(IntEnum):
+    """Motion mode (SET_MODE payload and fast status byte1)."""
+    IDLE        = 0
+    SPEED       = 1
+    POSITION    = 2
+    MIT         = 3
 
 
-class Direction(IntEnum):
-    """
-    0  Forward rotation
-    1  Reverse rotation
-    """
-    FORWARD = 0
-    REVERSE = 1
+class SafetyState(IntEnum):
+    """Safety state reported in byte0 of the fast status frame."""
+    READY       = 0
+    DAMPING     = 1
+    FAULT       = 2
+    RECOVERING  = 3
 
 
-class SystemStatus(IntEnum):
-    """
-    0  idle/ready(IDLE)
-    1  in alignment/open-loop/closed-loop is True
-    2  FAULT
-    """
-    IDLE    = 0
-    RUNNING = 1
-    FAULT   = 2
+class EstoAction(IntEnum):
+    """Emergency-stop action, shared by SET_ESTOP and the slow status flags."""
+    DAMP        = 0
+    COAST       = 1
+    BRAKE       = 2
 
 
 # ---------------------------------------------------------------------------
-# Parameter access (GeneralParameters command, 0x0A)
+# Parameter transactions (SET_PARAM, command 0x08)
 # ---------------------------------------------------------------------------
 class ParamOpcode(IntEnum):
-    """Operation selector sent in byte1 of a GENERAL_PARAMETERS frame.
+    """Operation selector carried in byte1 of a SET_PARAM frame.
 
-    0x00  READ_EFFECTIVE      Read the effective (stored) value.
-    0x01  READ_TEMPORARY      Read the staged (temporary) value.
-    0x02  WRITE_TEMPORARY     Write a staged value.
-    0x03  SUBMIT              Apply staged values.
-    0x04  SAVE                Persist effective values to flash.
-    0x05  RESET_DEFAULT       Restore factory defaults.
+    ==========  ==========================================  ==============
+    Value       Meaning                                     DLC
+    ==========  ==========================================  ==============
+    0x00        GET_ACTIVE - read the active image           >= 4
+    0x01        GET_STAGE  - read the staged image           >= 4
+    0x02        WRITE      - stage a new value                8
+    0x03        COMMIT     - validate and publish            any, id = 0
+    0x04        SAVE       - persist to flash                 any, id = 0
+    ==========  ==========================================  ==============
+
+    ``COMMIT`` and ``SAVE`` require the parameter ID field to be 0, and ``SAVE``
+    additionally requires IDLE with no pending commit.
     """
-    READ_EFFECTIVE  = 0x00
-    READ_TEMPORARY  = 0x01
-    WRITE_TEMPORARY = 0x02
+    GET_ACTIVE  = 0x00
+    GET_STAGE   = 0x01
+    WRITE       = 0x02
+    COMMIT      = 0x03
+    SAVE        = 0x04
+
+    # Descriptive aliases for the same wire values.
+    READ_ACTIVE     = 0x00
+    READ_STAGED     = 0x01
     SUBMIT          = 0x03
-    SAVE            = 0x04
-    RESET_DEFAULT   = 0x05
+    PERSIST         = 0x04
 
 
 class ParamRespOpcode(IntEnum):
-    """Opcode echoed back in byte0 of a parameter response frame.
-
-    The firmware echoes ``request_opcode | 0x80``, so the values map one to one
-    onto :class:`ParamOpcode` (0x00 -> 0x80 ... 0x05 -> 0x85).
-
-    Note:
-        The Rust reference names 0x84 as ``SubmitEffectiveval`` and 0x85 as
-        ``SaveEffectiveval``, which is one slot off from the values its own
-        tests feed in. The test data (``0x83`` logged as commit, ``0x84`` as
-        save, ``0x85`` as reset, plus the ``0x83`` + ``APPLYREADBACKMISMATCH``
-        + ``0x00000002`` grouped-bitmap case) shows the firmware semantics, and
-        this enumeration follows the firmware.
-    """
-    READ_EFFECTIVE  = 0x80
-    READ_TEMPORARY  = 0x81
-    WRITE_TEMPORARY = 0x82
-    SUBMIT          = 0x83
-    SAVE            = 0x84
-    RESET_DEFAULT   = 0x85
+    """Opcode echoed back in byte0 of a parameter response: ``request | 0x80``."""
+    GET_ACTIVE  = 0x80
+    GET_STAGE   = 0x81
+    WRITE       = 0x82
+    COMMIT      = 0x83
+    SAVE        = 0x84
 
 
 class ParamErrorCode(IntEnum):
-    """Result code reported in byte1 of a parameter response frame.
+    """Result code carried in byte1 of a parameter response frame."""
+    OK          = 0x00
+    ARG         = 0x01
+    UNKNOWN_ID  = 0x02
+    ACCESS      = 0x03
+    TYPE        = 0x04
+    RANGE       = 0x05
+    VALIDATE    = 0x06
+    NOT_INIT    = 0x07
+    NOT_IDLE    = 0x08
+    PENDING     = 0x09
+    FLASH       = 0x0A
+    APPLY       = 0x0B
+    STATE       = 0x0C
 
-    0x00  SUCCESS
-    0x01  INVALID_PARAM
-    0x02  UNKNOWN_PARAM_ID
-    0x03  NO_PERMISSION
-    0x04  TYPE_UNAVAILABLE
-    0x05  VALUE_OUT_OF_RANGE
-    0x06  GROUP_CHECK_FAILED
-    0x07  PARAM_NOT_INITIALIZED
-    0x08  NOT_IDLE
-    0x09  PENDING_UNCOMMITTED
-    0x0A  FLASH_SAVE_FAILED
-    0x0B  APPLY_READBACK_MISMATCH
-    """
+    # Descriptive aliases for the same wire values.
     SUCCESS                 = 0x00
-    INVALID_PARAM           = 0x01
+    INVALID_ARGUMENT        = 0x01
     UNKNOWN_PARAM_ID        = 0x02
+    READ_ONLY               = 0x03
     NO_PERMISSION           = 0x03
     TYPE_UNAVAILABLE        = 0x04
     VALUE_OUT_OF_RANGE      = 0x05
     GROUP_CHECK_FAILED      = 0x06
     PARAM_NOT_INITIALIZED   = 0x07
-    NOT_IDLE                = 0x08
     PENDING_UNCOMMITTED     = 0x09
     FLASH_SAVE_FAILED       = 0x0A
     APPLY_READBACK_MISMATCH = 0x0B
 
 
-class ParamId(IntEnum):
-    """Parameter identifiers carried in bytes 2..4 (little endian, u16).
+class ParamType(IntEnum):
+    """Wire encoding of a parameter value: IEEE-754 f32 or little-endian u32."""
+    F32 = 0
+    U32 = 1
 
-    Values mirror ``GeneralParametersByte23`` in the Rust reference.
+
+class ParamAccess(IntEnum):
+    """Whether a parameter can be written through the CAN interface."""
+    READ_WRITE  = 0
+    READ_ONLY   = 1
+
+
+class ParamId(IntEnum):
+    """Parameter identifiers carried in bytes 2..3 (little endian, u16).
+
+    Values follow ``CAN帧全解.md`` §3.1. ``0x010F`` is not assigned by the
+    documented firmware and is left out on purpose.
     """
     NONE = 0x0000
 
-    # 0x01 group: control loops and motor configuration.
-    SPEED_LOOP_KP       = 0x0100
-    SPEED_LOOP_KI       = 0x0101
-    SPEED_LOOP_KD       = 0x0102
-    ID_LOOP_KP          = 0x0103
-    ID_LOOP_KI          = 0x0104
-    ID_LOOP_KD          = 0x0105
-    IP_LOOP_KP_LIMIT    = 0x0106
-    IP_LOOP_KI_LIMIT    = 0x0107
-    IP_LOOP_KD_LIMIT    = 0x0108
-    POS_LOOP_KP         = 0x0109
-    POS_LOOP_KI         = 0x010A
-    POS_LOOP_KD         = 0x010B
-    FEEDFORWARD_VEL_GAIN    = 0x010C
-    FEEDFORWARD_INERTIA     = 0x010D
-    FEEDFORWARD_VISCOSITY   = 0x010E
-    FEEDFORWARD_POS_TC      = 0x010F
-    FEEDFORWARD_ACC_TC      = 0x0110
-    NODE_ID                 = 0x0111
-    ALIGNMENT_VOLTAGE       = 0x0112
-    SINGLE_STEP_DELAY       = 0x0113
-    AVERAGING_WINDOWS       = 0x0114
-    POSITION_ERROR_TIMEOUT_TICK = 0x0115
-    SOFT_LIMIT_TIMEOUT_TICK     = 0x0116
-    POSITION_ERROR_THRESHOLD    = 0x0117
-    SOFT_LIMIT_LOWER            = 0x0118
-    SOFT_LIMIT_UPPER            = 0x0119
-    CONNECTIONLOSS_RUNNING      = 0x011A
-    CONNECTIONLOSS_STANDBY      = 0x011B
-    CONTROL_AUTHORITY_WINDOW    = 0x011C
-    VELOCITY_RAMP               = 0x011D
-    VF_GAIN                     = 0x011E
-    VOLTAGE_COMPENSATION        = 0x011F
-    ENCODER_ANGLE               = 0x0120
-    ENCODER_VELOCITY_FILTER_COEFF   = 0x0121
-    OUTPUT_ANGLE                    = 0x0122
-    OUTPUT_VELOCITY_FILTER_COEFF    = 0x0123
+    NODE_ID                 = 0x0100
+    POS_ERROR_LIMIT         = 0x0101
+    SOFT_LIMIT_MIN          = 0x0102
+    SOFT_LIMIT_MAX          = 0x0103
+    FF_VEL_GAIN             = 0x0104
+    FF_INERTIA              = 0x0105
+    FF_VISCOSITY            = 0x0106
+    KP_POS                  = 0x0107
+    KI_POS                  = 0x0108
+    KD_POS                  = 0x0109
+    POS_ERR_TIMEOUT_MS      = 0x010A
+    SOFT_LIMIT_TIMEOUT_MS   = 0x010B
+    FOC_SPEED_RAMP_RATE     = 0x010C
+    IA_GAIN                 = 0x010D
+    IB_GAIN                 = 0x010E
+    # 0x010F is unassigned in the documented firmware.
+    VBUS_GAIN               = 0x0110
+    NTC_R25_CAL             = 0x0111
+    ENCODER_OFFSET          = 0x0112
+    ENCODER_DIRECTION       = 0x0113
 
-    # 0x02 group: status and diagnostics (read only).
-    PAGE_INVALID_MASK_A      = 0x0200
-    PAGE_INVALID_MASK_B      = 0x0201
-    LOAD_OK                  = 0x0202
-    CONFIGURED               = 0x0203
-    SAVE_OK                  = 0x0204
-    APPLY_MISMATCH_COUNT     = 0x0205
-    APPLY_FAIL_MASK          = 0x0206
-    STAGE_PENDING            = 0x0207
-    DIRTY_FIELD_COUNT        = 0x0208
-    ACTIVE_NODE_ID           = 0x0209
-    DRIVE_MODE               = 0x020A
-    SAVE_ALLOWED             = 0x020B
-    IMAGE_VERSION            = 0x020C
-    WRITE_COUNTER            = 0x020D
-    LAST_APPLY_RESULT        = 0x020E
-    INITIALIZED              = 0x020F
-    MOTOR_READY              = 0x0210
-    CALIBRATION_SAVE_PENDING = 0x0211
-    DIRTY_GROUP_MASK         = 0x0212
-    CAN_FILTER_APPLIED       = 0x0213
-    DIAGNOSTICS_VERSION      = 0x0214
 
-    # 0x03 group: calibration data.
-    IA_GAIN             = 0x0300
-    IB_GAIN             = 0x0301
-    VBUS_GAIN           = 0x0302
-    NTC_R25_CAL         = 0x0303
-    KT_MEASURED         = 0x0304
-    ZERO_OFFSET         = 0x0305
-    PROFILE_ID          = 0x0306
-    POWER_CLASS         = 0x0307
-    ENCODER_OFFSET      = 0x0308
-    ENCODER_DIRECTION   = 0x0309
+@dataclass(frozen=True, slots=True)
+class ParamSpec:
+    """Static description of one parameter: type, range, and CAN access."""
+    param_id: int
+    name: str
+    type: ParamType
+    minimum: float
+    maximum: float
+    access: ParamAccess
+    unit: str = ""
+
+
+#: Single source of truth for the parameter table, keyed by ``ParamId`` value.
+PARAM_SPECS: dict[int, ParamSpec] = {
+    spec.param_id: spec
+    for spec in (
+        ParamSpec(ParamId.NODE_ID, "node_id", ParamType.U32, 1, 12,
+                  ParamAccess.READ_ONLY, "1"),
+        ParamSpec(ParamId.POS_ERROR_LIMIT, "pos_error_limit", ParamType.F32,
+                  0.0001, 6.28319, ParamAccess.READ_WRITE, "rad"),
+        ParamSpec(ParamId.SOFT_LIMIT_MIN, "soft_limit_min", ParamType.F32,
+                  -3.141593, 3.141593, ParamAccess.READ_WRITE, "rad"),
+        ParamSpec(ParamId.SOFT_LIMIT_MAX, "soft_limit_max", ParamType.F32,
+                  -3.141593, 3.141593, ParamAccess.READ_WRITE, "rad"),
+        ParamSpec(ParamId.FF_VEL_GAIN, "ff_vel_gain", ParamType.F32,
+                  0, 2, ParamAccess.READ_WRITE),
+        ParamSpec(ParamId.FF_INERTIA, "ff_inertia", ParamType.F32,
+                  0, 100, ParamAccess.READ_WRITE, "kg*m^2"),
+        ParamSpec(ParamId.FF_VISCOSITY, "ff_viscosity", ParamType.F32,
+                  0, 100, ParamAccess.READ_WRITE, "Nm*s/rad"),
+        ParamSpec(ParamId.KP_POS, "kp_pos", ParamType.F32,
+                  0, 1000, ParamAccess.READ_WRITE),
+        ParamSpec(ParamId.KI_POS, "ki_pos", ParamType.F32,
+                  0, 10000, ParamAccess.READ_WRITE),
+        ParamSpec(ParamId.KD_POS, "kd_pos", ParamType.F32,
+                  0, 1000, ParamAccess.READ_WRITE),
+        ParamSpec(ParamId.POS_ERR_TIMEOUT_MS, "pos_err_timeout_ms", ParamType.U32,
+                  1, 60000, ParamAccess.READ_WRITE, "ms"),
+        ParamSpec(ParamId.SOFT_LIMIT_TIMEOUT_MS, "soft_limit_timeout_ms",
+                  ParamType.U32, 1, 60000, ParamAccess.READ_WRITE, "ms"),
+        ParamSpec(ParamId.FOC_SPEED_RAMP_RATE, "foc_speed_ramp_rate", ParamType.F32,
+                  0.001, 10000, ParamAccess.READ_WRITE, "rad/s^2"),
+        ParamSpec(ParamId.IA_GAIN, "ia_gain", ParamType.F32,
+                  0.5, 1.5, ParamAccess.READ_ONLY),
+        ParamSpec(ParamId.IB_GAIN, "ib_gain", ParamType.F32,
+                  0.5, 1.5, ParamAccess.READ_ONLY),
+        ParamSpec(ParamId.VBUS_GAIN, "vbus_gain", ParamType.F32,
+                  0.5, 1.5, ParamAccess.READ_ONLY),
+        ParamSpec(ParamId.NTC_R25_CAL, "ntc_r25_cal", ParamType.F32,
+                  1000, 100000, ParamAccess.READ_ONLY, "ohm"),
+        ParamSpec(ParamId.ENCODER_OFFSET, "encoder_offset", ParamType.F32,
+                  0, 6.28319, ParamAccess.READ_ONLY, "rad"),
+        ParamSpec(ParamId.ENCODER_DIRECTION, "encoder_direction", ParamType.F32,
+                  -1.0, 1.0, ParamAccess.READ_ONLY),
+    )
+}
+
+
+def param_spec(param_id: int) -> ParamSpec | None:
+    """Return the :class:`ParamSpec` of a parameter, or ``None`` if unknown."""
+    try:
+        return PARAM_SPECS.get(int(param_id))
+    except (TypeError, ValueError):
+        return None
 
 
 class FaultGroupBitmap(IntFlag):
-    """Grouped dirty/apply bitmap returned when a SUBMIT readback mismatches.
+    """Grouped failure bitmap returned as the value of a failed COMMIT.
 
-    Mirrors ``GroupedBitmap2`` in the Rust reference. Bit 0 is unused.
+    Bit 0 is unused. The exact grouping is firmware internal and only the
+    ``POS`` bit (``0x10``) is exercised by the documented example.
     """
     NONE                = 0
     SPEED               = 1 << 1
@@ -315,24 +382,10 @@ class FaultGroupBitmap(IntFlag):
 
 
 # ---------------------------------------------------------------------------
-# Fault detail frame enumerations (0x300 + node_id)
+# Fault reporting (slow status byte4 and fault event frames)
 # ---------------------------------------------------------------------------
-class MotorFaultCode_z(IntEnum):
-    """
-    0   NONE
-    1   HARDWARE
-    2   STALL
-    3   ENCODER_STALL
-    4   OVERTEMP
-    5   OVERVOLT
-    6   UNDERVOLT
-    7   OVERSPEED
-    8   PHASE_OC
-    9   I2T
-    10  POS_ERROR
-    11  SOFT_LIMIT
-    12  COMM_TIMEOUT
-    """
+class FaultCode(IntEnum):
+    """Primary fault code, shared by the slow status and the fault event frame."""
     NONE            = 0
     HARDWARE        = 1
     STALL           = 2
@@ -346,51 +399,79 @@ class MotorFaultCode_z(IntEnum):
     POS_ERROR       = 10
     SOFT_LIMIT      = 11
     COMM_TIMEOUT    = 12
+    TARGET_TIMEOUT  = 13
 
 
-class MotorFaultCode_mask(IntFlag):
-    """
-    1   HARDWARE
-    2   STALL
-    3   ENCODER_STALL
-    4   OVERTEMP
-    5   OVERVOLT
-    6   UNDERVOLT
-    7   OVERSPEED
-    8   PHASE_OC
-    9   I2T
-    10  POS_ERROR
-    11  SOFT_LIMIT
-    12  COMM_TIMEOUT
-    """
-    HARDWARE        = 0x0002
-    STALL           = 0x0004
-    ENCODER_STALL   = 0x0008
-    OVERTEMP        = 0x0010
-    OVERVOLT        = 0x0020
-    UNDERVOLT       = 0x0040
-    OVERSPEED       = 0x0080
-    PHASE_OC        = 0x0100
-    I2T             = 0x0200
-    POS_ERROR       = 0x0400
-    SOFT_LIMIT      = 0x0800
-    COMM_TIMEOUT    = 0x1000
+class FaultMask(IntFlag):
+    """``fault_mask`` bits: bit n corresponds to fault code n."""
+    NONE            = 0
+    HARDWARE        = 1 << FaultCode.HARDWARE
+    STALL           = 1 << FaultCode.STALL
+    ENCODER_STALL   = 1 << FaultCode.ENCODER_STALL
+    OVERTEMP        = 1 << FaultCode.OVERTEMP
+    OVERVOLT        = 1 << FaultCode.OVERVOLT
+    UNDERVOLT       = 1 << FaultCode.UNDERVOLT
+    OVERSPEED       = 1 << FaultCode.OVERSPEED
+    PHASE_OC        = 1 << FaultCode.PHASE_OC
+    I2T             = 1 << FaultCode.I2T
+    POS_ERROR       = 1 << FaultCode.POS_ERROR
+    SOFT_LIMIT      = 1 << FaultCode.SOFT_LIMIT
+    COMM_TIMEOUT    = 1 << FaultCode.COMM_TIMEOUT
+    TARGET_TIMEOUT  = 1 << FaultCode.TARGET_TIMEOUT
 
 
+class FaultFlag(IntFlag):
+    """Flag bits of byte1 in a fault event frame (0x300 + node)."""
+    NONE                = 0
+    NOT_READY           = 0x01
+    DRIVER_STATUS_VALID = 0x02
+
+
+class SlowFlag(IntFlag):
+    """Flag bits of byte7 in a slow status frame (0x280 + node)."""
+    NONE            = 0
+    RECOVER_READY   = 0x01
+    POSITION_VALID  = 0x02
+    DERATING        = 0x04
+    RESERVED_3      = 0x08
+    RESERVED_4      = 0x10
+    RESERVED_5      = 0x20
+    RESERVED_6      = 0x40
+    RESERVED_7      = 0x80
+
+
+#: Bits 4..5 of the slow status flags carry the safety action actually applied
+#: (0 DAMP / 1 COAST / 2 BRAKE), see :class:`EstoAction`.
+SLOW_FLAG_ACTION_MASK: int = 0x30
+SLOW_FLAG_ACTION_SHIFT: int = 4
+
+
+# ---------------------------------------------------------------------------
+# Boot diagnostics (GET_BOOT_DIAG reply, 0x500 + node)
+# ---------------------------------------------------------------------------
+class BootDiagCode(IntEnum):
+    """Boot diagnostic code carried in byte0 of a boot diagnostic frame."""
+    OK                  = 0
+    PARAM_APPLY         = 1
+    TIM1_START          = 2
+    ADC1_CALIBRATION    = 3
+    ADC2_CALIBRATION    = 4
+    SENSE_INIT          = 5
+    UNDERVOLTAGE        = 6
+    DRV_SELF_CHECK      = 7
+
+
+class BootloaderRejectReason(IntEnum):
+    """Why ENTER_BOOTLOADER was refused (byte1 of 0x580 + node)."""
+    STATE_NOT_ALLOWED   = 1
+    BACKUP_REGISTER     = 2
+
+
+# ---------------------------------------------------------------------------
+# DRV8353 status registers (fault event frame byte4..7)
+# ---------------------------------------------------------------------------
 class MotorFaultCode_ff(IntFlag):
-    """
-    0 	0x0001 	VDS_LC 	C-phase low-side VDS overcurrent
-    1 	0x0002 	VDS_HC 	C-phase high-side VDS overcurrent
-    2 	0x0004 	VDS_LB 	B-phase low-side VDS overcurrent
-    3 	0x0008 	VDS_HB 	B-phase high-side VDS overcurrent
-    4 	0x0010 	VDS_LA 	A-phase low-side VDS overcurrent
-    5 	0x0020 	VDS_HA 	A-phase high-side VDS overcurrent
-    6 	0x0040 	OTSD 	Overtemperature shutdown (junction temp exceeded; check heatsink / sustained high current)
-    7 	0x0080 	UVLO 	Undervoltage lockout (VM supply too low; check bus / supply dip)
-    8 	0x0100 	GDF 	Gate-driver fault (driver-stage general fault)
-    9 	0x0200 	VDS_OCP 	VDS monitor overcurrent (phase current exceeds VDS_LVL threshold; usually stall / short circuit)
-    10 	0x0400 	FAULT 	Fault status bit (nFAULT logic OR): latches high on any hardware fault; use as a master switch, not as an individual fault cause
-    """
+    """DRV8353 fault status register 1 (``STATUS1``)."""
     NONE     = 0
     VDS_LC   = 0x0001
     VDS_HC   = 0x0002
@@ -406,19 +487,7 @@ class MotorFaultCode_ff(IntFlag):
 
 
 class MotorFaultCode_ss(IntFlag):
-    """
-    0 	0x0001 	VGS_LC 	C-phase low-side MOSFET VGS gate drive fault
-    1 	0x0002 	VGS_HC 	C-phase high-side MOSFET VGS gate drive fault
-    2 	0x0004 	VGS_LB 	B-phase low-side MOSFET VGS gate drive fault
-    3 	0x0008 	VGS_HB 	B-phase high-side MOSFET VGS gate drive fault
-    4 	0x0010 	VGS_LA 	A-phase low-side MOSFET VGS gate drive fault
-    5 	0x0020 	VGS_HA 	A-phase high-side MOSFET VGS gate drive fault
-    6 	0x0040 	GDUV 	Gate-driver undervoltage (VCP / VGLS, charge pump abnormal)
-    7 	0x0080 	OTW 	Overtemperature warning (no shutdown; precedes OTSD, can be used as early warning)
-    8 	0x0100 	SC_OC 	C-phase current sense amplifier (CSA) overcurrent
-    9 	0x0200 	SB_OC 	B-phase CSA overcurrent
-    10 	0x0400 	SA_OC 	A-phase CSA overcurrent
-    """
+    """DRV8353 fault status register 2 (``STATUS2``)."""
     NONE     = 0
     VGS_LC   = 0x0001
     VGS_HC   = 0x0002
@@ -431,3 +500,8 @@ class MotorFaultCode_ss(IntFlag):
     SC_OC    = 0x0100
     SB_OC    = 0x0200
     SA_OC    = 0x0400
+
+
+# Legacy names from the pre-0.4 protocol. The wire encoding is unchanged.
+MotorFaultCode_z = FaultCode
+MotorFaultCode_mask = FaultMask

@@ -1,158 +1,103 @@
+"""批量写参数示例：写暂存 -> 提交 -> 落盘 -> 回读校验。
+
+参数事务对应 ``CAN帧全解.md`` §3：请求 ``08 <op> <id_lo> <id_hi> [value]``，
+响应在 ``0x400 + node``。``SAVE`` 要求电机处于 IDLE 且没有未提交的暂存值。
+
+运行：``uv run example/fix_param_12.py``
+"""
 import time
 
 import doog_can as dc
 
+# 想改的参数写在这里： (参数 ID, 目标值)。
+PARAMS: list[tuple[dc.ParamId, float]] = [
+    (dc.ParamId.KP_POS, 100.0),
+    (dc.ParamId.KI_POS, 1.5),
+    (dc.ParamId.KD_POS, 0.0),
+    (dc.ParamId.POS_ERR_TIMEOUT_MS, 2000),
+    (dc.ParamId.FOC_SPEED_RAMP_RATE, 80.0),
+]
 
-def init_and_start(this_can: str, id_sa: int, id_so: int):
-    bus = dc.can_init(this_can)
+
+def init_and_start(mycan: str, start_number: int, stop_number: int):
+    """打开一条总线，启动收发线程和保活心跳。"""
+    bus = dc.can_init(mycan)
     send_threading = dc.Transmit_Threading(bus)
     recv_threading = dc.Receive_Threading(bus)
-    ka = dc.KeepAlive(id_sa, id_so, send_threading)
+    keep_alive = dc.KeepAlive(start_number, stop_number, send_threading)
     send_threading.my_start()
     recv_threading.my_start()
-    ka.start()
-    return bus, ka, send_threading, recv_threading
+    keep_alive.start()
+    return bus, keep_alive, send_threading, recv_threading
 
-def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.ParameterResponse | None) -> None:
 
-    if isinstance(code, dc.StatusReport):
-        print(f"ID: {motor.node_id} rads: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
-    elif isinstance(code, dc.FaultReport):
-        print(f"ID: {motor.node_id}\ncode: {code.fault_code.name if hasattr(code.fault_code, 'name') else code.fault_code}\nin_back_off: {code.in_backoff}\nvalid: {code.valid_status}\nmask: {code.mask.name}\nSTATUS1: {code.STATUS1.name}\nSTATUS2: {code.STATUS2.name}")
-    elif isinstance(code, dc.ParameterResponse):
-        print(f"ID: {motor.node_id}\nopcode: {code.opcode}\nerror: {code.error_code}\nparam: {code.param_id}\nvalue: {code.value}")
-    else:
-        print("msg not received.........")
+def make_motor(send_threading, recv_threading, node_id: int) -> dc.Motor:
+    """把收线程的全部队列接到一台电机上。"""
+    return dc.Motor(
+        send_threading.messages,
+        recv_threading.msg_dict,
+        recv_threading.fault_msg_dict,
+        node_id,
+        recv_threading.param_resp_dict,
+        slow_msg_dict=recv_threading.slow_msg_dict,
+        info_dict=recv_threading.info_dict,
+        boot_diag_dict=recv_threading.boot_diag_dict,
+        bootloader_dict=recv_threading.bootloader_dict,
+    )
 
-bus1, ka1, send_threading1, recv_threading1 = init_and_start("can0", 1, 6)
-bus2, ka2, send_threading2, recv_threading2 = init_and_start("can1", 7, 12)
-motors: list[dc.Motor] = []
-for i in range(6):
-    motor = dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict,i+1, recv_threading1.param_resp_dict)
-    motors.append(motor)
-for i in range(6,12):
-    motor = dc.Motor(send_threading2.messages, recv_threading2.msg_dict, recv_threading2.fault_msg_dict,i+1, recv_threading2.param_resp_dict)
-    motors.append(motor)
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KI, 1.5)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("KI Done")
+def apply_param(motor: dc.Motor, param_id: dc.ParamId, value: float) -> None:
+    """写一个参数并提交、落盘，然后回读确认。
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KD, 0)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("KD Done")
+    ``write_param`` 默认在本地按文档里的访问权限和范围先校验一遍，
+    所以 ``node_id`` 这类只读参数会直接抛 ``ValueError`` 而不是发给固件。
+    """
+    motor.write_param(param_id, value)
+    time.sleep(0.02)
+    motor.commit()
+    time.sleep(0.02)
+    motor.save()
+    time.sleep(0.02)
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POS_LOOP_KP, 100)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("KP Done")
+    # 清掉 COMMIT / SAVE 的回包，避免和后面的读回混淆。
+    while motor.recv_parameter_response(timeout=0.0) is not None:
+        pass
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 2000)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("POSITION_ERROR_TIMEOUT_TICK Done")
+    response = motor.read_param(param_id, timeout=0.2)
+    if response is None:
+        print(f"ID {motor.node_id:2d}: {param_id.name} 无回包")
+        return
+    ok = response.error_code == dc.ParamErrorCode.OK
+    flag = "OK " if ok else "ERR"
+    print(
+        f"ID {motor.node_id:2d}: {flag} {param_id.name:24s}"
+        f" 期望 {value:<10} 实际 {response.value!r} ({response.error_code!r})"
+    )
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KP, 0.8)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("SPEED_LOOP_KP Done")
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.SPEED_LOOP_KI, 1.5)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("SPEED_LOOP_KI Done")
-# 010D 0.005
-# 010E 0.01
+bus1, ka1, tx1, rx1 = init_and_start("can0", 1, 6)
+bus2, ka2, tx2, rx2 = init_and_start("can1", 7, 12)
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_INERTIA, 0.005)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("FEEDFORWARD_INERTIA Done")
+motors: list[dc.Motor] = [make_motor(tx1, rx1, node_id) for node_id in range(1, 7)]
+motors += [make_motor(tx2, rx2, node_id) for node_id in range(7, 13)]
 
-for i in range(12):
-    motors[i].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_VISCOSITY, 0.01)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("FEEDFORWARD_VISCOSITY Done")
+try:
+    # 写参数不要求 IDLE，但 SAVE 要求 IDLE，所以先回 IDLE。
+    for motor in motors:
+        motor.send_mode_cmd(dc.Mode.IDLE)
+    time.sleep(0.2)
 
-for i in [3, 6, 9, 12]:
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_INERTIA, 0.01)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("FEEDFORWARD_INERTIA Done")
+    for param_id, value in PARAMS:
+        print(f"== {param_id.name} ==")
+        for motor in motors:
+            apply_param(motor, param_id, value)
 
-for i in [3, 6, 9, 12]:
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.FEEDFORWARD_VISCOSITY, 0.02)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("FEEDFORWARD_VISCOSITY Done")
-
-for i in [3, 6, 9, 12]:
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_THRESHOLD, 0.1)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("FEEDFORWARD_VISCOSITY Done")
-
-for i in [3, 6, 9, 12]:
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.WRITE_TEMPORARY, dc.ParamId.POSITION_ERROR_TIMEOUT_TICK, 2000)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SUBMIT, None, None)
-    time.sleep(0.01)
-    motors[i-1].send_parameter_cmd(dc.ParamOpcode.SAVE, None, None)
-    time.sleep(0.01)
-print("FEEDFORWARD_VISCOSITY Done")
-
-# 0117 0.1
-# 0115 2000
-
-time.sleep(1.0)
-ka1.stop()
-ka2.stop()
-send_threading1.my_stop()
-recv_threading1.my_stop()
-send_threading2.my_stop()
-recv_threading2.my_stop()
-bus1.shutdown()
-bus2.shutdown()
+finally:
+    for keep_alive in (ka1, ka2):
+        keep_alive.stop()
+    for send_threading in (tx1, tx2):
+        send_threading.my_stop()
+    for recv_threading in (rx1, rx2):
+        recv_threading.my_stop()
+    for bus in (bus1, bus2):
+        bus.shutdown()

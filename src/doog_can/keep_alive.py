@@ -11,10 +11,7 @@ from .constants import (
     NODE_ID_MAX,
     NODE_ID_MIN,
 )
-from .protocol import (
-    CmdList,
-    build_frame,
-)
+from .protocol import build_get_status_frame
 from .sendrecv import Transmit_Threading
 
 
@@ -26,6 +23,11 @@ class KeepAlive:
     scheduling loop mirrors ``send_thread`` in the Rust reference
     implementation: a 2 ms tick, a 15 ms heartbeat per node, and a 1 ms start
     offset per node id.
+
+    The heartbeat is ``GET_STATUS`` (``07``, DLC 1): it is the frame that
+    refreshes the firmware comm-alive watchdog and it doubles as the status
+    poll. The reserved broadcast frame (``0x080``) does **not** refresh the
+    watchdog and must not be used here.
 
     Args:
         start_number: First node ID included in the keep-alive range.
@@ -93,7 +95,7 @@ class KeepAlive:
                     # 跳出
                         continue
                     try:
-                        frame_id, data = build_frame(node_id, CmdList.ASKSTATUS, 0)
+                        frame_id, data = build_get_status_frame(node_id)
                         self.send_threading.transmit_slot( # type: ignore
                             can.Message(arbitration_id=frame_id, is_extended_id=False, data=data) # type: ignore
                         )

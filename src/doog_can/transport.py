@@ -2,7 +2,7 @@
 import can
 
 
-def can_init(mycan) -> can.BusABC:
+def can_init(mycan: str) -> can.BusABC:
     """Open the real CAN bus interface (socketcan channel can0).
 
     Args:
@@ -14,7 +14,7 @@ def can_init(mycan) -> can.BusABC:
     bus = can.Bus(channel = mycan, interface="socketcan")
     return bus
 
-def vbus_init(name) -> tuple[can.BusABC, can.BusABC]:
+def vbus_init(name:str) -> tuple[can.BusABC, can.BusABC]:
     """Create a pair of virtual CAN buses sharing the same channel.
 
     Args:

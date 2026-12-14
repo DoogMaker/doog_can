@@ -1,112 +1,122 @@
+"""双臂（12 台）同步插值示例：can0 上 1..6，can1 上 7..12。
+
+对应协议：``SET_MODE`` -> ``SET_POSITION`` -> ``GET_STATUS``。
+``SET_POSITION`` 是 5 字节帧，固件按精确 DLC 校验，补 0 到 8 字节会被丢弃。
+
+运行：``uv run example/test_move_all1_12.py``
+"""
 import time
 
 import doog_can as dc
 
 
-class MortorError(Exception):
-    pass
-
-def init_and_start(start_number: int, stop_number: int,):
-    bus1 = dc.can_init("can1")
-    send_threading = dc.Transmit_Threading(bus1)
-    recv_threading = dc.Receive_Threading(bus1)
-    ka1 = dc.KeepAlive(start_number, stop_number, send_threading)
+def init_and_start(can_name: str, start_number: int, stop_number: int):
+    """打开一条总线，启动收发线程和保活心跳。"""
+    bus = dc.can_init(can_name)
+    send_threading = dc.Transmit_Threading(bus)
+    recv_threading = dc.Receive_Threading(bus)
+    keep_alive = dc.KeepAlive(start_number, stop_number, send_threading)
     send_threading.my_start()
     recv_threading.my_start()
-    ka1.start()
-    return bus1, ka1, send_threading, recv_threading
+    keep_alive.start()
+    return bus, keep_alive, send_threading, recv_threading
 
 
-def print_motor(motor: dc.Motor, code: dc.StatusReport | dc.FaultReport | dc.ParameterResponse | None) -> None:
+def make_motor(send_threading, recv_threading, node_id: int) -> dc.Motor:
+    """把收线程的全部队列接到一台电机上。"""
+    return dc.Motor(
+        send_threading.messages,
+        recv_threading.msg_dict,
+        recv_threading.fault_msg_dict,
+        node_id,
+        recv_threading.param_resp_dict,
+        slow_msg_dict=recv_threading.slow_msg_dict,
+        info_dict=recv_threading.info_dict,
+        boot_diag_dict=recv_threading.boot_diag_dict,
+        bootloader_dict=recv_threading.bootloader_dict,
+    )
 
+
+def print_status(motor: dc.Motor, code) -> None:
+    """打印状态 / 故障 / 参数回读帧。"""
     if isinstance(code, dc.StatusReport):
-        print(f"ID: {motor.node_id} rad: {code.now_rad} current: {code.current} mode: {code.mode.name} speed: {code.speed} status: {code.status.name}")
+        print(
+            f"ID {motor.node_id:2d}: safety={code.safety!r:12} mode={code.mode!r:10}"
+            f" pos={code.position:+.3f} vel={code.velocity:+.3f} tau={code.torque:+.3f}"
+        )
     elif isinstance(code, dc.FaultReport):
-        print(f"ID: {motor.node_id}\ncode: {code.fault_code.name if hasattr(code.fault_code, 'name') else code.fault_code}\nin_back_off: {code.in_backoff}\nvalid: {code.valid_status}\nmask: {code.mask.name}\nSTATUS1: {code.STATUS1.name}\nSTATUS2: {code.STATUS2.name}")
+        print(
+            f"ID {motor.node_id:2d}: FAULT {code.fault_code!r} mask={code.mask!r}"
+            f" STATUS1={code.STATUS1!r} STATUS2={code.STATUS2!r}"
+        )
     elif isinstance(code, dc.ParameterResponse):
-        print(f"ID: {motor.node_id}\nopcode: {code.opcode}\nerror: {code.error_code}\nparam: {code.param_id}\nvalue: {code.value}")
+        print(
+            f"ID {motor.node_id:2d}: param {code.param_id!r} ->"
+            f" {code.error_code!r} {code.value!r}"
+        )
     else:
-        print("msg not received.........")
+        print(f"ID {motor.node_id:2d}: msg not received.........")
 
 
-
-bus1, ka1, send_threading1, recv_threading1 = init_and_start(1,6)
-bus2, ka2, send_threading2, recv_threading2 = init_and_start(7,12)
+bus1, ka1, tx1, rx1 = init_and_start("can0", 1, 6)
+bus2, ka2, tx2, rx2 = init_and_start("can1", 7, 12)
 
 motors: list[dc.Motor] = []
-for i in range(6):
-    motors.append(dc.Motor(send_threading1.messages, recv_threading1.msg_dict, recv_threading1.fault_msg_dict, i+1, recv_threading1.param_resp_dict))
-for i in range(6):
-    motors.append(dc.Motor(send_threading2.messages, recv_threading2.msg_dict, recv_threading2.fault_msg_dict, i+7, recv_threading2.param_resp_dict))
+for node_id in range(1, 7):
+    motors.append(make_motor(tx1, rx1, node_id))
+for node_id in range(7, 13):
+    motors.append(make_motor(tx2, rx2, node_id))
+
+# 站立姿势与躺平姿势（输出侧 rad），按节点 1..12 排列。
+q_stand: list[float] = [
+    0.0, 1.0, 1.0,
+    0.0, -1.0, -1.0,
+    0.0, 1.0, 1.0,
+    0.0, -1.0, -1.0,
+]
+q_lie: list[float] = [
+    0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0,
+]
 
 try:
-    q_stand: list[float] = [
-        0, 1, 1,
-        -0, -1, -1,
-        -0, 1, 1,
-        0, -1, -1,
-    ]
-    q_lie: list[float] = [
-        0,0,0,
-        0,0,0,
-        0,0,0,
-        0,0,0,
-    ]
-
     for motor in motors:
-        print_motor(motor, motor.recv_status(timeout=0.1))
+        print_status(motor, motor.get_status(timeout=0.2))
 
-    print("Switching model ..")
+    print("Switching to POSITION ..")
     for motor in motors:
-        motor.send_switch_mode_cmd(dc.SwitchMode.CLOSED_POSITION)
-
+        motor.send_mode_cmd(dc.Mode.POSITION)
     time.sleep(0.5)
 
-    print("Standing ...")
-    for i in range(50):
-        for motor_num in range(12):
-            motors[motor_num].send_target_state_cmd(
-                q_lie[motor_num] + (
-                    (q_stand[motor_num]-q_lie[motor_num])*(i+1)/100)
-            )
-
-    time.sleep(2.5)
-    rads: list[float | None] = []
-    for motor in motors:
-        rad_current = motor.get_rad_current()
-        if rad_current is not None:
-            rads.append(rad_current[0])
-        time.sleep(0.1)
-    print(f"rads is {rads}")
-    time.sleep(2.5)
-
-    print("Lie ...")
-    for i in range(50):
-        for motor_num in range(12):
-            motors[motor_num].send_target_state_cmd(
-                q_stand[motor_num] + (
-                    (q_lie[motor_num]-q_stand[motor_num])*(i+1)/100)
+    def ramp(start: list[float], end: list[float], steps: int = 50) -> None:
+        """线性插值到目标姿势，每步给全部电机发一次新目标。"""
+        for step in range(steps):
+            ratio = (step + 1) / steps
+            for index, motor in enumerate(motors):
+                motor.send_position_cmd(
+                    start[index] + (end[index] - start[index]) * ratio
                 )
 
+    print("Standing ...")
+    ramp(q_lie, q_stand)
+    time.sleep(2.5)
+    for motor in motors:
+        print_status(motor, motor.get_status(timeout=0.2))
 
-    time.sleep(2)
-
-
-    ka1.stop()
-    send_threading1.my_stop()
-    recv_threading1.my_stop()
-    bus1.shutdown()
-    ka2.stop()
-    send_threading2.my_stop()
-    recv_threading2.my_stop()
-    bus2.shutdown()
+    print("Lying ...")
+    ramp(q_stand, q_lie)
+    time.sleep(2.5)
+    for motor in motors:
+        print_status(motor, motor.get_status(timeout=0.2))
 
 finally:
-    ka1.stop()
-    send_threading1.my_stop()
-    recv_threading1.my_stop()
-    bus1.shutdown()
-    ka2.stop()
-    send_threading2.my_stop()
-    recv_threading2.my_stop()
-    bus2.shutdown()
+    for keep_alive in (ka1, ka2):
+        keep_alive.stop()
+    for send_threading in (tx1, tx2):
+        send_threading.my_stop()
+    for recv_threading in (rx1, rx2):
+        recv_threading.my_stop()
+    for bus in (bus1, bus2):
+        bus.shutdown()

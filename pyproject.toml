@@ -1,8 +1,8 @@
 [project]
 name = "doog-can"
-version = "0.3.0"
+version = "0.4.0"
 license = "MIT"
-description = "Add your description here"
+description = "FlowDrive CAN protocol: frame encoding/decoding, transport threads and parameter transactions"
 readme = "README.md"
 authors = [
     { name = "scp7518137", email = "276445563@qq.com" }

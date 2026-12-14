@@ -431,12 +431,16 @@ def main() -> int:
         if (slow := motor.recv_slow_status(timeout=0.0)) is not None:
             note(f"收尾时收到慢状态: {describe(slow)}")
 
+        print("延迟 100...")
+        time.sleep(100)
+        print("关闭按钮")
+        time.sleep(100)
+
     finally:
-        # keep_alive.stop()
-        # send_threading.my_stop()
-        # recv_threading.my_stop()
-        # bus.shutdown()
-        pass
+        keep_alive.stop()
+        send_threading.my_stop()
+        recv_threading.my_stop()
+        bus.shutdown()
 
     print("\n== 结果 ==")
     if failures:
@@ -445,11 +449,6 @@ def main() -> int:
             print(f"  - {name}")
         return 1
     print("全部通过")
-
-    print("延迟 100...")
-    time.sleep(100)
-    print("关闭按钮")
-    time.sleep(100)
     return 0
 
 

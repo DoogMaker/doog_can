@@ -446,9 +446,10 @@ def main() -> int:
         return 1
     print("全部通过")
 
-    print("延迟...")
-    while True:
-        time.sleep(0.1)
+    print("延迟 100...")
+    time.sleep(100)
+    print("关闭按钮")
+    time.sleep(100)
     return 0
 
 

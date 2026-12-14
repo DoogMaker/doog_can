@@ -325,17 +325,17 @@ class Motor:
     # Decoding
     # ------------------------------------------------------------------
     @staticmethod
-    def decode_ask_status(self, msgdata: bytes | bytearray) -> StatusReport:
+    def decode_ask_status(msgdata: bytes | bytearray) -> StatusReport:
         """Decode a status frame."""
         return decode_frame(bytes(msgdata))
 
     @staticmethod
-    def decode_fault_code(self, msgdata: bytes | bytearray) -> FaultReport:
+    def decode_fault_code(msgdata: bytes | bytearray) -> FaultReport:
         """Decode a fault frame."""
         return decode_faultcode(bytes(msgdata))
 
     @staticmethod
-    def decode_param_response(self, msgdata: bytes | bytearray) -> ParameterResponse:
+    def decode_param_response(msgdata: bytes | bytearray) -> ParameterResponse:
         """Decode a parameter response frame."""
         return decode_parameter_response(bytes(msgdata))
 

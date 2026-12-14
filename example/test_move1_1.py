@@ -31,9 +31,14 @@ try:
 
     motor.send_target_state_cmd(0.8)
     time.sleep(2)
+    print("-0.8")
     motor.send_target_state_cmd(-0.8)
     time.sleep(2)
-
+    print("--0.8")
+    motor.build_target_state_cmd(0.0)
+    time.sleep(2)
+    print("-0.0")
+    
     rad_current = motor.get_rad_current()
     if rad_current is not None:
         print(f"rad: {rad_current[0]}, current: {rad_current[1]}")

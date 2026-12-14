@@ -433,9 +433,9 @@ def main() -> int:
 
     finally:
         # keep_alive.stop()
-        send_threading.my_stop()
-        recv_threading.my_stop()
-        bus.shutdown()
+        # send_threading.my_stop()
+        # recv_threading.my_stop()
+        # bus.shutdown()
 
     print("\n== 结果 ==")
     if failures:
